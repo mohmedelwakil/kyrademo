@@ -1,0 +1,448 @@
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { api } from '../api';
+import { socket } from '../socket';
+
+const ProjectContext = createContext(null);
+
+export function ProjectProvider({ children }) {
+  const [projects, setProjects] = useState([]);
+  const [activeProject, setActiveProject] = useState(null);
+  const [loadingProjects, setLoadingProjects] = useState(true);
+
+  const [users, setUsers] = useState([]);
+  const [activeUser, setActiveUser] = useState(null);
+
+  const [tasks, setTasks] = useState([]);
+  const [loadingTasks, setLoadingTasks] = useState(false);
+
+  const [commits, setCommits] = useState([]);
+  const [repoFiles, setRepoFiles] = useState([]);
+
+  const [activeTab, setActiveTab] = useState('kanban'); // 'kanban', 'backlog', 'repo', 'commits', 'chat', 'analytics'
+  const [filters, setFilters] = useState({
+    search: '',
+    priority: 'ALL',
+    assigneeId: 'ALL',
+    type: 'ALL'
+  });
+
+  const [selectedTask, setSelectedTask] = useState(null);
+  const [isCreateTaskModalOpen, setIsCreateTaskModalOpen] = useState(false);
+  const [isAiGeneratorOpen, setIsAiGeneratorOpen] = useState(false);
+  const [isAiCopilotOpen, setIsAiCopilotOpen] = useState(false);
+  const [isCommitModalOpen, setIsCommitModalOpen] = useState(false);
+  const [commitInitialTask, setCommitInitialTask] = useState(null);
+  const [projectMembers, setProjectMembers] = useState([]);
+  const [loadingMembers, setLoadingMembers] = useState(false);
+  const [isMembersModalOpen, setIsMembersModalOpen] = useState(false);
+  const [isNewProjectModalOpen, setIsNewProjectModalOpen] = useState(false);
+
+  // Connected local directory/file workspace, multi-file task couplings, and Git Control Tree branches
+  const [connectedWorkspace, setConnectedWorkspace] = useState(null);
+  const [taskFileLinks, setTaskFileLinks] = useState({});
+  const [controlTreeBranches, setControlTreeBranches] = useState([]);
+  const [commitFileMetaMap, setCommitFileMetaMap] = useState({});
+
+  // Fetch initial users and projects
+  const loadInitialData = async () => {
+    try {
+      setLoadingProjects(true);
+      const [usersData, projectsData] = await Promise.all([
+        api.getUsers(),
+        api.getProjects()
+      ]);
+
+      setUsers(usersData);
+      if (usersData.length > 0) {
+        setActiveUser(usersData[0]); // Default to first user (e.g. Alex Chen)
+      }
+
+      setProjects(projectsData);
+      if (projectsData.length > 0) {
+        setActiveProject(projectsData[0]);
+      }
+    } catch (err) {
+      console.error('Failed to load initial data:', err);
+    } finally {
+      setLoadingProjects(false);
+    }
+  };
+
+  useEffect(() => {
+    loadInitialData();
+  }, []);
+
+  // Fetch project tasks, commits, and files whenever activeProject changes
+  const refreshProjectData = useCallback(async () => {
+    if (!activeProject) return;
+    try {
+      setLoadingTasks(true);
+      const [tasksData, commitsData, filesData, membersData] = await Promise.all([
+        api.getTasks({ projectId: activeProject.id }),
+        api.getCommits({ projectId: activeProject.id }),
+        api.getRepoFiles(activeProject.id),
+        api.getProjectMembers(activeProject.id)
+      ]);
+
+      setTasks(tasksData);
+      setCommits(commitsData);
+
+      // Merge server repo files with any local workspace overlay if present
+      let mergedFiles = filesData || [];
+      try {
+        const savedLocal = localStorage.getItem(`kyra_local_files_${activeProject.id}`);
+        if (savedLocal) {
+          const parsedLocal = JSON.parse(savedLocal);
+          if (Array.isArray(parsedLocal) && parsedLocal.length > 0) {
+            const byPath = new Map(mergedFiles.map((f) => [f.path, f]));
+            parsedLocal.forEach((lf) => {
+              if (!byPath.has(lf.path)) {
+                byPath.set(lf.path, lf);
+              }
+            });
+            mergedFiles = Array.from(byPath.values()).sort((a, b) => a.path.localeCompare(b.path));
+          }
+        }
+      } catch { /* empty */ }
+
+      setRepoFiles(mergedFiles);
+      setProjectMembers(membersData);
+    } catch (err) {
+      console.error('Failed to load project tasks and files:', err);
+    } finally {
+      setLoadingTasks(false);
+    }
+  }, [activeProject]);
+
+  const refreshMembers = async () => {
+    if (!activeProject) return;
+    try {
+      setLoadingMembers(true);
+      const data = await api.getProjectMembers(activeProject.id);
+      setProjectMembers(data);
+    } catch (err) {
+      console.error('Failed to refresh project members:', err);
+    } finally {
+      setLoadingMembers(false);
+    }
+  };
+
+  useEffect(() => {
+    if (activeProject?.id) {
+      refreshProjectData();
+
+      // Join socket room
+      socket.emit('join:project', activeProject.id);
+
+      return () => {
+        socket.emit('leave:project', activeProject.id);
+      };
+    }
+  }, [activeProject?.id, refreshProjectData]);
+
+  // Real-time socket event listeners
+  useEffect(() => {
+    const handleTaskCreated = (newTask) => {
+      if (newTask.projectId === activeProject?.id) {
+        setTasks((prev) => [newTask, ...prev]);
+      }
+    };
+
+    const handleTaskUpdated = (updatedTask) => {
+      setTasks((prev) =>
+        prev.map((t) => (t.id === updatedTask.id ? updatedTask : t))
+      );
+      if (selectedTask?.id === updatedTask.id) {
+        setSelectedTask(updatedTask);
+      }
+    };
+
+    const handleTaskStatusChanged = ({ taskId, status, task }) => {
+      setTasks((prev) =>
+        prev.map((t) => (t.id === taskId ? (task || { ...t, status }) : t))
+      );
+      if (selectedTask?.id === taskId) {
+        setSelectedTask((prev) => (prev ? { ...prev, status } : null));
+      }
+    };
+
+    const handleTaskDeleted = ({ taskId }) => {
+      setTasks((prev) => prev.filter((t) => t.id !== taskId));
+      if (selectedTask?.id === taskId) {
+        setSelectedTask(null);
+      }
+    };
+
+    const handleBulkCreated = (newTasks) => {
+      setTasks((prev) => [...newTasks, ...prev]);
+    };
+
+    const handleCommitCreated = (newCommit) => {
+      if (newCommit.projectId === activeProject?.id) {
+        setCommits((prev) => [newCommit, ...prev]);
+        refreshProjectData();
+      }
+    };
+
+    socket.on('task:created', handleTaskCreated);
+    socket.on('task:updated', handleTaskUpdated);
+    socket.on('task:status_changed', handleTaskStatusChanged);
+    socket.on('task:deleted', handleTaskDeleted);
+    socket.on('tasks:bulk_created', handleBulkCreated);
+    socket.on('commit:created', handleCommitCreated);
+
+    return () => {
+      socket.off('task:created', handleTaskCreated);
+      socket.off('task:updated', handleTaskUpdated);
+      socket.off('task:status_changed', handleTaskStatusChanged);
+      socket.off('task:deleted', handleTaskDeleted);
+      socket.off('tasks:bulk_created', handleBulkCreated);
+      socket.off('commit:created', handleCommitCreated);
+    };
+  }, [activeProject?.id, selectedTask?.id, refreshProjectData]);
+
+  const openCommitModalWithTask = (task) => {
+    setCommitInitialTask(task);
+    setIsCommitModalOpen(true);
+  };
+
+  // Load persisted workspace metadata, task-to-file connections & branches when project switches
+  useEffect(() => {
+    if (!activeProject?.id) return;
+    const pid = activeProject.id;
+    try {
+      const ws = localStorage.getItem(`kyra_connected_workspace_${pid}`);
+      setConnectedWorkspace(ws ? JSON.parse(ws) : null);
+
+      const links = localStorage.getItem(`kyra_task_file_links_${pid}`);
+      setTaskFileLinks(links ? JSON.parse(links) : {});
+
+      const branches = localStorage.getItem(`kyra_branches_${pid}`);
+      setControlTreeBranches(branches ? JSON.parse(branches) : []);
+
+      const commitMeta = localStorage.getItem(`kyra_commit_details_${pid}`);
+      setCommitFileMetaMap(commitMeta ? JSON.parse(commitMeta) : {});
+    } catch {
+      setConnectedWorkspace(null);
+      setTaskFileLinks({});
+      setControlTreeBranches([]);
+      setCommitFileMetaMap({});
+    }
+  }, [activeProject?.id]);
+
+  // Connect local directory or selected local files via Top Navbar File Menu
+  const connectLocalWorkspaceFiles = useCallback(async ({ workspaceName, source = 'local-folder', files = [], replace = false }) => {
+    if (!activeProject?.id || files.length === 0) return;
+    const pid = activeProject.id;
+
+    const normalized = files.map((f, idx) => ({
+      id: `local-${pid}-${Date.now()}-${idx}-${f.path}`,
+      path: f.path,
+      name: f.name || f.path.split('/').pop(),
+      isDirectory: Boolean(f.isDirectory),
+      content: typeof f.content === 'string' ? f.content : '',
+      size: Number.isFinite(f.size) ? f.size : 0,
+      updatedAt: new Date().toISOString(),
+      source,
+    }));
+
+    setRepoFiles((prev) => {
+      const base = replace ? [] : prev;
+      const map = new Map(base.map((item) => [item.path, item]));
+      normalized.forEach((item) => map.set(item.path, item));
+      const merged = Array.from(map.values()).sort((a, b) => a.path.localeCompare(b.path));
+      try {
+        // Store compact metadata + small text snapshots cleanly
+        const compact = merged.slice(0, 220).map((f) => ({
+          ...f,
+          content: typeof f.content === 'string' ? f.content.slice(0, 12000) : '',
+        }));
+        localStorage.setItem(`kyra_local_files_${pid}`, JSON.stringify(compact));
+      } catch { /* quota fallback cleanly ignored */ }
+      return merged;
+    });
+
+    const wsInfo = {
+      name: workspaceName,
+      source,
+      fileCount: normalized.length,
+      connectedAt: new Date().toISOString(),
+    };
+    setConnectedWorkspace(wsInfo);
+    try {
+      localStorage.setItem(`kyra_connected_workspace_${pid}`, JSON.stringify(wsInfo));
+    } catch { /* empty */ }
+
+    // Sync to backend seamlessly with fallback to /file if older backend instance lacks /import
+    try {
+      await api.importRepoWorkspace(pid, {
+        replace,
+        files: normalized.slice(0, 200).map((f) => ({
+          path: f.path,
+          name: f.name,
+          isDirectory: f.isDirectory,
+          content: f.content,
+          size: f.size,
+        })),
+      });
+    } catch {
+      for (const f of normalized.slice(0, 35)) {
+        try {
+          await api.saveRepoFile(pid, { path: f.path, content: f.content, isDirectory: f.isDirectory });
+        } catch { /* continue cleanly */ }
+      }
+    }
+  }, [activeProject?.id]);
+
+  // Multi-file Task Coupling helpers
+  const persistTaskLinks = useCallback((pid, nextLinks) => {
+    try {
+      localStorage.setItem(`kyra_task_file_links_${pid}`, JSON.stringify(nextLinks));
+    } catch { /* empty */ }
+  }, []);
+
+  const connectTaskToFile = useCallback((taskId, filePath) => {
+    if (!activeProject?.id || !taskId || !filePath) return;
+    setTaskFileLinks((prev) => {
+      const existing = prev[taskId] || [];
+      if (existing.includes(filePath)) return prev;
+      const next = { ...prev, [taskId]: [...existing, filePath] };
+      persistTaskLinks(activeProject.id, next);
+      return next;
+    });
+  }, [activeProject?.id, persistTaskLinks]);
+
+  const disconnectTaskFromFile = useCallback((taskId, filePath) => {
+    if (!activeProject?.id || !taskId || !filePath) return;
+    setTaskFileLinks((prev) => {
+      const existing = prev[taskId] || [];
+      const filtered = existing.filter((p) => p !== filePath);
+      const next = { ...prev };
+      if (filtered.length > 0) {
+        next[taskId] = filtered;
+      } else {
+        delete next[taskId];
+      }
+      persistTaskLinks(activeProject.id, next);
+      return next;
+    });
+  }, [activeProject?.id, persistTaskLinks]);
+
+  const toggleTaskFileLink = useCallback((taskId, filePath) => {
+    if (!activeProject?.id || !taskId || !filePath) return;
+    setTaskFileLinks((prev) => {
+      const existing = prev[taskId] || [];
+      const has = existing.includes(filePath);
+      const updatedList = has ? existing.filter((p) => p !== filePath) : [...existing, filePath];
+      const next = { ...prev };
+      if (updatedList.length > 0) {
+        next[taskId] = updatedList;
+      } else {
+        delete next[taskId];
+      }
+      persistTaskLinks(activeProject.id, next);
+      return next;
+    });
+  }, [activeProject?.id, persistTaskLinks]);
+
+  // Control Tree Branches & Commit File Metadata helpers
+  const createControlBranch = useCallback(({ name, fromCommitHash, fromCommitId }) => {
+    if (!activeProject?.id || !name?.trim()) return null;
+    const cleanName = name.trim().replace(/\s+/g, '-');
+    const created = {
+      id: `branch-${Date.now()}`,
+      name: cleanName,
+      fromCommitHash: fromCommitHash || null,
+      fromCommitId: fromCommitId || null,
+      createdAt: new Date().toISOString(),
+    };
+    setControlTreeBranches((prev) => {
+      if (prev.some((b) => b.name.toLowerCase() === cleanName.toLowerCase())) return prev;
+      const next = [...prev, created];
+      try {
+        localStorage.setItem(`kyra_branches_${activeProject.id}`, JSON.stringify(next));
+      } catch { /* empty */ }
+      return next;
+    });
+    return created;
+  }, [activeProject?.id]);
+
+  const recordCommitFileDetails = useCallback((commitHash, detailedFiles) => {
+    if (!activeProject?.id || !commitHash || !Array.isArray(detailedFiles)) return;
+    setCommitFileMetaMap((prev) => {
+      const next = { ...prev, [commitHash]: detailedFiles };
+      try {
+        localStorage.setItem(`kyra_commit_details_${activeProject.id}`, JSON.stringify(next));
+      } catch { /* empty */ }
+      return next;
+    });
+  }, [activeProject?.id]);
+
+  const value = {
+    projects,
+    setProjects,
+    activeProject,
+    setActiveProject,
+    loadingProjects,
+    users,
+    setUsers,
+    activeUser,
+    setActiveUser,
+    tasks,
+    setTasks,
+    loadingTasks,
+    commits,
+    repoFiles,
+    setRepoFiles,
+    connectedWorkspace,
+    connectLocalWorkspaceFiles,
+    taskFileLinks,
+    connectTaskToFile,
+    disconnectTaskFromFile,
+    toggleTaskFileLink,
+    controlTreeBranches,
+    createControlBranch,
+    commitFileMetaMap,
+    recordCommitFileDetails,
+    activeTab,
+    setActiveTab,
+    filters,
+    setFilters,
+    selectedTask,
+    setSelectedTask,
+    isCreateTaskModalOpen,
+    setIsCreateTaskModalOpen,
+    isAiGeneratorOpen,
+    setIsAiGeneratorOpen,
+    isAiCopilotOpen,
+    setIsAiCopilotOpen,
+    isCommitModalOpen,
+    setIsCommitModalOpen,
+    commitInitialTask,
+    openCommitModalWithTask,
+    projectMembers,
+    setProjectMembers,
+    loadingMembers,
+    isMembersModalOpen,
+    setIsMembersModalOpen,
+    isNewProjectModalOpen,
+    setIsNewProjectModalOpen,
+    refreshMembers,
+    refreshProjectData,
+    loadInitialData
+  };
+
+  return (
+    <ProjectContext.Provider value={value}>
+      {children}
+    </ProjectContext.Provider>
+  );
+}
+
+export function useProject() {
+  const context = useContext(ProjectContext);
+  if (!context) {
+    throw new Error('useProject must be used within a ProjectProvider');
+  }
+  return context;
+}

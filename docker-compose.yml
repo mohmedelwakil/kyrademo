@@ -1,0 +1,45 @@
+version: '3.8'
+
+services:
+  # ── Kyra Application (Frontend + Backend + SQLite/Prisma) ───────────────
+  kyra:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: kyra-app
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
+    environment:
+      - PORT=5000
+      - NODE_ENV=production
+      - DATABASE_URL=file:./dev.db
+      - AI_PROVIDER=ollama
+      - OLLAMA_BASE_URL=http://ollama:11434
+      - OLLAMA_MODEL=llama3.2
+      # Optional fallback: Gemini API key
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+    volumes:
+      - kyra-data:/app/server/prisma
+    depends_on:
+      - ollama
+
+  # ── Ollama AI Engine (Containerized Local LLM) ───────────────────────────
+  ollama:
+    image: ollama/ollama:latest
+    container_name: kyra-ollama
+    restart: unless-stopped
+    ports:
+      - "11434:11434"
+    dns:
+      - 8.8.8.8
+      - 1.1.1.1
+    extra_hosts:
+      - "registry.ollama.ai:104.18.17.170"
+      - "dd20bb891979d25aebc8bec07b2b3bbc.r2.cloudflarestorage.com:172.64.190.1"
+    volumes:
+      - ollama-models:/root/.ollama
+
+volumes:
+  kyra-data:
+  ollama-models:
