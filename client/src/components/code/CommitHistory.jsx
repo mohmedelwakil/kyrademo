@@ -1,6 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { GitBranch, GitBranchPlus, GitCommit, GitMerge, GitPullRequest, Plus, Check, X } from 'lucide-react';
+import { GitBranch, GitBranchPlus, GitCommit, GitMerge, GitPullRequest, Plus, Check, X, ZoomIn, ZoomOut, Maximize2 } from 'lucide-react';
 import { useBoard, useProjectActions, useWorkspace } from '../../context/ProjectContext';
 import { useProjectPermissions } from '../../features/auth/permissions';
 import { api } from '../../api';
@@ -9,6 +9,67 @@ import ControlTreeCommitModal from './ControlTreeCommitModal';
 import MergeReviewModal from './MergeReviewModal';
 
 const TRUNK_Y = 128;
+const ZOOM_MIN = 0.5;
+const ZOOM_MAX = 1.6;
+const clampZoom = (z) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(z * 100) / 100));
+
+/**
+ * Pan (drag the empty canvas, or scroll) and zoom (ctrl/cmd + wheel, or the
+ * buttons) for a scroll container. Zoom keeps the point under the cursor fixed.
+ */
+function usePanZoom() {
+  const ref = useRef(null);
+  const [zoom, setZoom] = useState(1);
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
+
+  const zoomAt = (next, clientX, clientY) => {
+    const el = ref.current;
+    const z = clampZoom(next);
+    if (!el || z === zoomRef.current) return;
+    const rect = el.getBoundingClientRect();
+    const px = (clientX ?? rect.left + rect.width / 2) - rect.left;
+    const py = (clientY ?? rect.top + rect.height / 2) - rect.top;
+    const k = z / zoomRef.current;
+    const left = (el.scrollLeft + px) * k - px;
+    const top = (el.scrollTop + py) * k - py;
+    setZoom(z);
+    requestAnimationFrame(() => el.scrollTo(left, top));
+  };
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    // Non-passive so ctrl+wheel zooms the tree instead of the page.
+    const onWheel = (e) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      zoomAt(zoomRef.current * Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY);
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, []);
+
+  const onPointerDown = (e) => {
+    if (e.button !== 0 || e.target.closest('button, a, input, select')) return;
+    const el = ref.current;
+    const start = { x: e.clientX, y: e.clientY, left: el.scrollLeft, top: el.scrollTop };
+    el.setPointerCapture(e.pointerId);
+    el.style.cursor = 'grabbing';
+    const move = (ev) => el.scrollTo(start.left - (ev.clientX - start.x), start.top - (ev.clientY - start.y));
+    const up = () => {
+      el.style.cursor = '';
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', up);
+      el.removeEventListener('pointercancel', up);
+    };
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+  };
+
+  return { ref, zoom, zoomAt, onPointerDown };
+}
 const ROW_HEIGHT = 118;
 const LEFT_GUTTER = 196;
 const START_X = 248;
@@ -102,6 +163,7 @@ export default function CommitHistory() {
   const graph = useMemo(() => layoutGraph(commits, lanesSource), [commits, lanesSource]);
   const newestFirst = useMemo(() => [...graph.nodes].reverse().map((n) => n.commit), [graph.nodes]);
   const branchNames = useMemo(() => lanesSource.map((b) => b.name), [lanesSource]);
+  const canvas = usePanZoom();
 
   const activeSelectedCommit = useMemo(() => {
     if (!selectedCommit) return null;
@@ -215,7 +277,7 @@ export default function CommitHistory() {
       </div>
 
       {actionError && (
-        <p role="alert" className="glass-subpanel rounded-xl px-3.5 py-2 text-[11px] font-semibold text-rose-700 dark:text-rose-300">
+        <p role="alert" className="glass-subpanel rounded-xl px-3.5 py-2 text-[11px] app-alert">
           {actionError}
         </p>
       )}
@@ -284,8 +346,16 @@ export default function CommitHistory() {
 
       {/* Canvas + node inspector */}
       <div className="flex flex-1 gap-4 overflow-hidden min-h-[340px]">
-        <div className="glass-column relative flex-1 rounded-3xl overflow-auto">
-          <div className="relative min-w-full" style={{ width: graph.width, height: graph.height }}>
+        <div className="relative flex-1 min-w-0">
+        <div
+          ref={canvas.ref}
+          onPointerDown={canvas.onPointerDown}
+          className="glass-column h-full rounded-3xl overflow-auto cursor-grab"
+          aria-label="Control Tree canvas: drag to pan, Ctrl + scroll to zoom"
+        >
+          {/* Outer box takes the scaled size so scrollbars match what is drawn. */}
+          <div style={{ width: graph.width * canvas.zoom, height: graph.height * canvas.zoom }}>
+          <div className="relative min-w-full origin-top-left" style={{ width: graph.width, height: graph.height, transform: `scale(${canvas.zoom})` }}>
             <svg width={graph.width} height={graph.height} className="pointer-events-none absolute inset-0">
               <defs>
                 <filter id="controlTreeGlow" x="-30%" y="-30%" width="160%" height="160%">
@@ -393,8 +463,10 @@ export default function CommitHistory() {
                   <span className="pointer-events-none absolute bottom-full mb-2 rounded-md glass-badge px-1.5 py-0.5 text-[10px] font-mono font-bold whitespace-nowrap">
                     {commit.hash}
                   </span>
+                  {isSelected && <span className="node-breathe pointer-events-none absolute inset-0 m-auto h-7 w-7 rounded-full" aria-hidden="true" />}
                   <motion.button
                     type="button"
+                    aria-pressed={isSelected}
                     whileHover={{ scale: 1.22 }}
                     whileTap={{ scale: 0.94 }}
                     onClick={() => setSelectedCommit(commit)}
@@ -445,6 +517,30 @@ export default function CommitHistory() {
                 No commits yet. Click <strong>Add Update / Commit</strong> or <strong>Create New Branch</strong> to begin building The Control Tree.
               </div>
             )}
+          </div>
+          </div>
+        </div>
+          <div className="glass-dropdown absolute bottom-3 right-3 z-30 flex items-center gap-0.5 !rounded-xl p-1">
+            <button type="button" onClick={() => canvas.zoomAt(canvas.zoom / 1.2)} disabled={canvas.zoom <= ZOOM_MIN} className="rounded-lg p-1.5 text-slate-700 dark:text-zinc-300 glass-hover disabled:opacity-40" aria-label="Zoom out">
+              <ZoomOut className="h-3.5 w-3.5" />
+            </button>
+            <button type="button" onClick={() => canvas.zoomAt(1)} className="min-w-[3rem] rounded-lg px-1.5 py-1 text-[10px] font-mono font-bold text-slate-800 dark:text-zinc-200 glass-hover" aria-label="Reset zoom">
+              {Math.round(canvas.zoom * 100)}%
+            </button>
+            <button type="button" onClick={() => canvas.zoomAt(canvas.zoom * 1.2)} disabled={canvas.zoom >= ZOOM_MAX} className="rounded-lg p-1.5 text-slate-700 dark:text-zinc-300 glass-hover disabled:opacity-40" aria-label="Zoom in">
+              <ZoomIn className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const el = canvas.ref.current;
+                if (el) canvas.zoomAt(Math.min(el.clientWidth / graph.width, el.clientHeight / graph.height, 1));
+              }}
+              className="rounded-lg p-1.5 text-slate-700 dark:text-zinc-300 glass-hover"
+              aria-label="Fit tree to view"
+            >
+              <Maximize2 className="h-3.5 w-3.5" />
+            </button>
           </div>
         </div>
 

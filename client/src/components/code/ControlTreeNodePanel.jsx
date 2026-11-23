@@ -68,7 +68,7 @@ export default function ControlTreeNodePanel({
     <AnimatePresence>
       {commit && (
         <motion.aside
-          key={commit.id || commit.hash}
+          key="node-panel"
           initial={{ opacity: 0, x: 28, scale: 0.98 }}
           animate={{ opacity: 1, x: 0, scale: 1 }}
           exit={{ opacity: 0, x: 28, scale: 0.98 }}
@@ -114,7 +114,7 @@ export default function ControlTreeNodePanel({
                     className="h-5 w-5 rounded-full object-cover ring-1 ring-white/80 dark:ring-white/20"
                   />
                 ) : (
-                  <User className="h-4 w-4 text-slate-500" />
+                  <User className="h-4 w-4 text-slate-600" />
                 )}
                 <span className="font-semibold text-slate-900 dark:text-zinc-100">
                   {commit.author?.name || 'Developer'}
@@ -169,7 +169,7 @@ export default function ControlTreeNodePanel({
                             {wf.path}
                           </p>
                           {wf.size ? (
-                            <p className="text-[10px] font-mono text-slate-500 dark:text-zinc-400">
+                            <p className="text-[10px] font-mono text-slate-600 dark:text-zinc-400">
                               {wf.size} B
                             </p>
                           ) : null}

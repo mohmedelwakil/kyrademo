@@ -25,6 +25,7 @@ import {
   useVelocity,
   useTransform,
   useSpring,
+  useReducedMotion,
 } from 'framer-motion';
 import {
   Plus,
@@ -152,9 +153,11 @@ export default function KanbanBoard() {
   const velocityX = useVelocity(pointerX);
   const velocityY = useVelocity(pointerY);
 
-  const rotateY = useSpring(useTransform(velocityX, [-1600, 0, 1600], [-14, 0, 14]), TILT_SPRING_CONFIG);
-  const rotateZ = useSpring(useTransform(velocityX, [-1600, 0, 1600], [-4.5, 0, 4.5]), TILT_SPRING_CONFIG);
-  const rotateX = useSpring(useTransform(velocityY, [-1600, 0, 1600], [10, 0, -10]), TILT_SPRING_CONFIG);
+  // Reduced motion: the card still lifts, but does not sway with the pointer.
+  const tilt = useReducedMotion() ? 0 : 1;
+  const rotateY = useSpring(useTransform(velocityX, [-1600, 0, 1600], [-14 * tilt, 0, 14 * tilt]), TILT_SPRING_CONFIG);
+  const rotateZ = useSpring(useTransform(velocityX, [-1600, 0, 1600], [-4.5 * tilt, 0, 4.5 * tilt]), TILT_SPRING_CONFIG);
+  const rotateX = useSpring(useTransform(velocityY, [-1600, 0, 1600], [10 * tilt, 0, -10 * tilt]), TILT_SPRING_CONFIG);
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -209,6 +212,7 @@ export default function KanbanBoard() {
     const enabled = localStorage.getItem('kyra_confetti') !== 'false';
     if (enabled) {
       confetti({
+        disableForReducedMotion: true,
         particleCount: 50,
         spread: 70,
         origin: { y: 0.7 },
@@ -570,7 +574,7 @@ export default function KanbanBoard() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-1 flex-wrap items-center gap-2">
           <div className="relative min-w-[200px] flex-1 sm:max-w-xs">
-            <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-500 dark:text-zinc-400" />
+            <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-600 dark:text-zinc-400" />
             <input
               type="text"
               placeholder="Search tasks, keys (#CAMPUS-101)..."

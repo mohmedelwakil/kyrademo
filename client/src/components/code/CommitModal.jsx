@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import ModalPresence from '../common/ModalPresence';
 import confetti from 'canvas-confetti';
 import {
   X,
@@ -6,6 +7,7 @@ import {
   UploadCloud,
   Sparkles
 } from 'lucide-react';
+import AiBadge from '../common/AiBadge';
 import { useProject } from '../../context/ProjectContext';
 import { api } from '../../api';
 import { useProjectPermissions } from '../../features/auth/permissions';
@@ -30,6 +32,8 @@ export default function CommitModal() {
   const [error, setError] = useState('');
   const { can } = useProjectPermissions();
   const [isSuggestingMessage, setIsSuggestingMessage] = useState(false);
+  // The AI-drafted text, so the badge disappears once the user edits it.
+  const [aiDraft, setAiDraft] = useState(null);
 
   useEffect(() => {
     if (commitInitialTask) {
@@ -44,7 +48,7 @@ export default function CommitModal() {
     }
   }, [commitInitialTask, isCommitModalOpen]);
 
-  if (!isCommitModalOpen) return null;
+  if (!isCommitModalOpen) return <ModalPresence open={false} />;
 
   const handleSelectTask = (taskId) => {
     setSelectedTaskId(taskId);
@@ -65,6 +69,7 @@ export default function CommitModal() {
       });
       if (res.suggestion) {
         setMessage(res.suggestion);
+        setAiDraft(res.suggestion);
       }
     } catch (err) {
       console.error('Failed to suggest commit message:', err);
@@ -119,6 +124,7 @@ export default function CommitModal() {
 
       if (autoResolve && res.taskResolved) {
         confetti({
+        disableForReducedMotion: true,
           particleCount: 70,
           spread: 80,
           origin: { y: 0.6 },
@@ -137,6 +143,7 @@ export default function CommitModal() {
   };
 
   return (
+    <ModalPresence open>
     <div
       onClick={(e) => {
         if (e.target === e.currentTarget) setIsCommitModalOpen(false);
@@ -200,8 +207,9 @@ export default function CommitModal() {
 
           <div>
             <div className="flex items-center justify-between mb-1.5">
-              <label className="text-xs font-semibold text-slate-800 dark:text-zinc-200">
-                Commit Message <span className="text-kyra-700 dark:text-sky-400">*</span>
+              <label className="flex items-center gap-2 text-xs font-semibold text-slate-800 dark:text-zinc-200">
+                <span>Commit Message <span className="text-kyra-700 dark:text-sky-400">*</span></span>
+                {aiDraft !== null && aiDraft === message && <AiBadge />}
               </label>
               <button
                 type="button"
@@ -268,7 +276,7 @@ export default function CommitModal() {
           </div>
 
           {error && (
-            <p role="alert" className="text-[11px] font-semibold text-rose-700 dark:text-rose-300">{error}</p>
+            <p role="alert" className="text-[11px] app-alert">{error}</p>
           )}
 
           <div className="pt-3 border-t glass-divider flex items-center justify-end gap-2.5">
@@ -290,5 +298,6 @@ export default function CommitModal() {
         </form>
       </div>
     </div>
+    </ModalPresence>
   );
 }

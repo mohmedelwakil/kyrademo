@@ -168,7 +168,7 @@ export default function TeamChat() {
                         <span className="font-semibold text-slate-900 dark:text-zinc-100 text-[11px]">
                           {msg.user?.name || 'Member'}
                         </span>
-                        <span className="text-[10px] text-slate-500 dark:text-zinc-500">
+                        <span className="text-[10px] text-slate-600 dark:text-zinc-400">
                           {new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                         </span>
                       </div>

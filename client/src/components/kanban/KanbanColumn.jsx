@@ -116,7 +116,7 @@ function KanbanColumn({
               }`}
             >
               <p className="text-xs text-slate-700 dark:text-zinc-300 font-medium">No tasks in {col.title}</p>
-              <p className="text-[10px] text-slate-500 dark:text-zinc-500 mt-1">
+              <p className="text-[10px] text-slate-600 dark:text-zinc-400 mt-1">
                 {isDragOver ? 'Release to drop here' : 'Drag cards here or click + to create'}
               </p>
             </motion.div>

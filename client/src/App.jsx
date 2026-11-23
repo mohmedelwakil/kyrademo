@@ -1,4 +1,5 @@
 import React, { lazy, memo, Suspense, useCallback, useState } from 'react';
+import { MotionConfig } from 'framer-motion';
 import { ThemeProvider } from './context/ThemeContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ProjectProvider, useWorkspace, useProjectUI, useProjectActions } from './context/ProjectContext';
@@ -54,12 +55,16 @@ const VIEWS = {
   settings: SettingsView
 };
 
+/** Startup placeholder: the workspace frame in skeleton glass, so nothing jumps when it loads. */
 function FullScreenStatus({ message }) {
   return (
-    <div className="flex h-screen w-full items-center justify-center bg-[var(--ice-bg)] text-slate-900 dark:text-zinc-100">
-      <div className="glass-modal px-8 py-6 rounded-3xl flex flex-col items-center gap-3 animate-spring-modal">
-        <div className="h-9 w-9 animate-spin rounded-full border-2 border-kyra-500 border-t-transparent"></div>
-        <p className="text-xs text-slate-600 dark:text-zinc-400 font-medium">{message}</p>
+    <div className="flex h-screen w-full flex-col gap-3.5 bg-[var(--ice-bg)] p-4" aria-busy="true">
+      <div className="glass-skeleton h-14 rounded-2xl" />
+      <div className="flex flex-1 gap-3.5">
+        <div className="glass-skeleton hidden w-56 rounded-2xl md:block" />
+        <div className="glass-skeleton flex flex-1 items-center justify-center rounded-3xl">
+          <p role="status" className="relative z-10 text-xs font-medium text-slate-600 dark:text-zinc-400">{message}</p>
+        </div>
       </div>
     </div>
   );
@@ -69,8 +74,8 @@ function FullScreenStatus({ message }) {
 function ViewSkeleton() {
   return (
     <div className="h-full p-5 space-y-3" aria-busy="true" aria-label="Loading view">
-      <div className="glass-subpanel h-8 w-1/3 rounded-xl animate-pulse" />
-      <div className="glass-subpanel h-full rounded-2xl animate-pulse" />
+      <div className="glass-skeleton h-8 w-1/3 rounded-xl" />
+      <div className="glass-skeleton h-full rounded-2xl" />
     </div>
   );
 }
@@ -171,10 +176,13 @@ function AppContent() {
 
 export default function App() {
   return (
-    <ThemeProvider>
-      <AuthProvider>
-        <AppContent />
-      </AuthProvider>
-    </ThemeProvider>
+    // reducedMotion="user": framer-motion drops transform/layout animation when the OS asks for less motion.
+    <MotionConfig reducedMotion="user">
+      <ThemeProvider>
+        <AuthProvider>
+          <AppContent />
+        </AuthProvider>
+      </ThemeProvider>
+    </MotionConfig>
   );
 }

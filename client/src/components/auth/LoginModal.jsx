@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import ModalPresence from '../common/ModalPresence';
 import {
   X,
   Lock,
@@ -34,7 +35,7 @@ function AuthInput({ label, type = 'text', icon: Icon, placeholder, value, onCha
       <label className="block text-xs font-semibold text-slate-800 dark:text-zinc-200 mb-1.5">{label}</label>
       <div className="relative">
         {Icon && (
-          <Icon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500 dark:text-zinc-400" />
+          <Icon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-600 dark:text-zinc-400" />
         )}
         <input
           type={type}
@@ -68,7 +69,7 @@ export default function LoginModal() {
     setError('');
   }, [authModalMode, isAuthModalOpen]);
 
-  if (!isAuthModalOpen) return null;
+  if (!isAuthModalOpen) return <ModalPresence open={false} />;
 
   const switchMode = (m) => { setMode(m); setError(''); };
 
@@ -90,6 +91,7 @@ export default function LoginModal() {
   };
 
   return (
+    <ModalPresence open>
     <div
       onClick={(e) => {
         if (e.target === e.currentTarget) setIsAuthModalOpen(false);
@@ -121,7 +123,7 @@ export default function LoginModal() {
                   onClick={() => switchMode(m)}
                   className={`flex-1 rounded-lg py-2 text-xs font-semibold transition-all capitalize ${
                     mode === m
-                      ? 'bg-ice-navy dark:bg-sky-500 text-white shadow-sm'
+                      ? 'bg-ice-navy dark:bg-sky-700 text-white shadow-sm'
                       : 'text-slate-700 dark:text-zinc-300 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
@@ -179,7 +181,7 @@ export default function LoginModal() {
               <div>
                 <label className="block text-xs font-semibold text-slate-800 dark:text-zinc-200 mb-1.5">Password</label>
                 <div className="relative">
-                  <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500 dark:text-zinc-400" />
+                  <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-600 dark:text-zinc-400" />
                   <input
                     type={showPass ? 'text' : 'password'}
                     required
@@ -191,7 +193,7 @@ export default function LoginModal() {
                   <button
                     type="button"
                     onClick={() => setShowPass(!showPass)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white transition-colors"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white transition-colors"
                   >
                     {showPass ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
@@ -243,5 +245,6 @@ export default function LoginModal() {
         </p>
       </div>
     </div>
+    </ModalPresence>
   );
 }

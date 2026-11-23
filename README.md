@@ -124,9 +124,12 @@ The entire application will be live at **`http://localhost:5000`**.
 - **JWT Authentication**: Full login and registration system with passwords hashed using `bcryptjs`.
 - **1-Click Demo Persona Access**: Evaluators and students can instantly click any seeded persona (Alex Chen, Sarah Jenkins, Marcus Brody, Elena Rostova) to log in immediately with a valid JWT token.
 
-### 2. Dark Mode & Light Mode Theming
-- Seamless toggle between **Dark Neon** (futuristic glassmorphic glow) and **Clean Light** (soft slate canvas with crisp borders and deep blue typography).
-- Toggled via the Navbar sun/moon icon or the Settings page.
+### 2. Frosted glass themes & accessibility
+- Three cool-toned themes, picked from the Navbar theme menu: **Icy Cool** (pale ice-blue glass), **Mist Frost** (silver-slate daylight glass) and **True Dark** (smoked-ice glass on `#0a0a0a` with cyan rim light).
+- Every colour is a CSS token in `client/src/index.css`, defined once per theme. Glass surfaces use 16–24px blur at 140% saturation.
+- Text meets WCAG AA (4.5:1) in all three themes across the board, backlog, timeline, Control Tree, members and settings views. Errors use a cool alert style with an icon, not a warm colour.
+- Keyboard focus is always visible. With the OS "reduce motion" setting on, loops, tilt, confetti and travel animations are switched off.
+- Content written by AI (Copilot answers, generated tasks, drafted commit messages) carries an **AI** badge until a person accepts or edits it.
 
 ### 3. Project Timeline (Gantt Roadmap)
 - Visual horizontal Gantt bars plotting each deliverable from `startDate` to `dueDate`.

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import ModalPresence from '../common/ModalPresence';
 import { motion } from 'framer-motion';
 import {
   X,
@@ -57,7 +58,7 @@ export default function ControlTreeCommitModal({
     ]);
   }, [isOpen, initialBranch, repoFiles]);
 
-  if (!isOpen) return null;
+  if (!isOpen) return <ModalPresence open={false} />;
 
   const handleAddFileRow = () => {
     setFiles((prev) => [
@@ -114,6 +115,7 @@ export default function ControlTreeCommitModal({
   };
 
   return (
+    <ModalPresence open>
     <div
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
@@ -252,7 +254,7 @@ export default function ControlTreeCommitModal({
                     <button
                       type="button"
                       onClick={() => handleRemoveFileRow(idx)}
-                      className="rounded-lg p-1 text-slate-500 dark:text-zinc-400 glass-hover"
+                      className="rounded-lg p-1 text-slate-600 dark:text-zinc-400 glass-hover"
                       title="Remove row"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -271,7 +273,7 @@ export default function ControlTreeCommitModal({
           </div>
 
           {error && (
-            <p role="alert" className="text-[11px] font-semibold text-rose-700 dark:text-rose-300">{error}</p>
+            <p role="alert" className="text-[11px] app-alert">{error}</p>
           )}
 
           <div className="flex justify-end gap-2 pt-2 border-t glass-divider">
@@ -294,5 +296,6 @@ export default function ControlTreeCommitModal({
         </form>
       </motion.div>
     </div>
+    </ModalPresence>
   );
 }

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import ModalPresence from '../common/ModalPresence';
 import { createPortal } from 'react-dom';
 import {
   X,
@@ -40,7 +41,7 @@ export default function NewProjectModal({ isOpen, onClose }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
 
-  if (!isOpen) return null;
+  if (!isOpen) return createPortal(<ModalPresence open={false} />, document.body);
 
   const handleTitleChange = (e) => {
     const val = e.target.value;
@@ -132,6 +133,7 @@ export default function NewProjectModal({ isOpen, onClose }) {
   };
 
   return createPortal(
+    <ModalPresence open>
     <div
       className="fixed inset-0 z-[10000] flex items-center justify-center p-3 sm:p-6 bg-black/45 backdrop-blur-md overflow-y-auto animate-fade-in"
       onClick={(e) => {
@@ -186,7 +188,7 @@ export default function NewProjectModal({ isOpen, onClose }) {
             <Users className="h-3.5 w-3.5" />
             <span>2. Team Members & Invites</span>
             {invitedMembers.length > 0 && (
-              <span className="rounded-full bg-ice-navy dark:bg-sky-500 text-white text-[10px] px-1.5 py-0.2 font-bold">
+              <span className="rounded-full bg-ice-navy dark:bg-sky-700 text-white text-[10px] px-1.5 py-0.2 font-bold">
                 {invitedMembers.length}
               </span>
             )}
@@ -376,7 +378,7 @@ export default function NewProjectModal({ isOpen, onClose }) {
                         <button
                           type="button"
                           onClick={() => handleRemoveInvitedMember(idx)}
-                          className="rounded-lg p-1 text-slate-500 dark:text-zinc-400 glass-hover hover:text-slate-900 dark:hover:text-white transition-colors"
+                          className="rounded-lg p-1 text-slate-600 dark:text-zinc-400 glass-hover hover:text-slate-900 dark:hover:text-white transition-colors"
                           title="Remove from invite list"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
@@ -449,7 +451,8 @@ export default function NewProjectModal({ isOpen, onClose }) {
           </div>
         </div>
       </div>
-    </div>,
+    </div>
+    </ModalPresence>,
     document.body
   );
 }

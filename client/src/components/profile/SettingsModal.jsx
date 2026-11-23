@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import ModalPresence from '../common/ModalPresence';
 import { createPortal } from 'react-dom';
 import {
   X,
@@ -100,7 +101,7 @@ export default function SettingsModal({ isOpen, onClose }) {
     };
   }, [isOpen, onClose]);
 
-  if (!isOpen) return null;
+  if (!isOpen) return createPortal(<ModalPresence open={false} />, document.body);
 
   const handleSelectProvider = (prov) => {
     setAiProvider(prov);
@@ -185,6 +186,7 @@ export default function SettingsModal({ isOpen, onClose }) {
   };
 
   return createPortal(
+    <ModalPresence open>
     <div
       className="fixed inset-0 z-[10000] flex items-center justify-center p-4 sm:p-6 bg-black/45 backdrop-blur-md overflow-y-auto animate-fade-in"
       onClick={(e) => {
@@ -264,7 +266,7 @@ export default function SettingsModal({ isOpen, onClose }) {
                 onClick={() => handleSelectProvider('ollama')}
                 className={`flex items-center justify-center gap-2 py-2 rounded-lg font-bold transition-all ${
                   aiProvider === 'ollama'
-                    ? 'bg-ice-navy dark:bg-sky-500 text-white shadow-sm'
+                    ? 'bg-ice-navy dark:bg-sky-700 text-white shadow-sm'
                     : 'text-slate-700 dark:text-zinc-300 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
@@ -277,7 +279,7 @@ export default function SettingsModal({ isOpen, onClose }) {
                 onClick={() => handleSelectProvider('gemini')}
                 className={`flex items-center justify-center gap-2 py-2 rounded-lg font-bold transition-all ${
                   aiProvider === 'gemini'
-                    ? 'bg-ice-navy dark:bg-sky-500 text-white shadow-sm'
+                    ? 'bg-ice-navy dark:bg-sky-700 text-white shadow-sm'
                     : 'text-slate-700 dark:text-zinc-300 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
@@ -329,7 +331,7 @@ export default function SettingsModal({ isOpen, onClose }) {
                       onClick={() => handleSaveOllamaModel(m)}
                       className={`rounded-lg px-2 py-0.5 text-[10px] font-mono transition-all ${
                         ollamaModel === m
-                          ? 'bg-ice-navy dark:bg-sky-500 text-white font-bold'
+                          ? 'bg-ice-navy dark:bg-sky-700 text-white font-bold'
                           : 'glass-control'
                       }`}
                     >
@@ -351,7 +353,7 @@ export default function SettingsModal({ isOpen, onClose }) {
                           onClick={() => handleSaveOllamaModel(m)}
                           className={`rounded-lg px-2 py-0.5 text-[10px] font-mono transition-all ${
                             ollamaModel === m
-                              ? 'bg-ice-navy dark:bg-sky-500 text-white font-bold'
+                              ? 'bg-ice-navy dark:bg-sky-700 text-white font-bold'
                               : 'glass-control'
                           }`}
                         >
@@ -452,7 +454,7 @@ export default function SettingsModal({ isOpen, onClose }) {
                         onClick={() => handleSaveGeminiModel(m.id)}
                         className={`rounded-lg px-2 py-0.5 text-[10px] font-mono transition-all ${
                           geminiModel === m.id
-                            ? 'bg-ice-navy dark:bg-sky-500 text-white font-bold'
+                            ? 'bg-ice-navy dark:bg-sky-700 text-white font-bold'
                             : 'glass-control'
                         }`}
                       >
@@ -535,14 +537,14 @@ export default function SettingsModal({ isOpen, onClose }) {
 
             <div className="grid grid-cols-2 gap-2 text-xs">
               <div className="glass-card-surface rounded-xl p-2.5">
-                <span className="text-[10px] text-slate-500 dark:text-zinc-400 block">Current Project</span>
+                <span className="text-[10px] text-slate-600 dark:text-zinc-400 block">Current Project</span>
                 <span className="font-bold text-slate-900 dark:text-zinc-100 truncate block">
                   {activeProject?.title || 'kyraAI Workspace'}
                 </span>
               </div>
 
               <div className="glass-card-surface rounded-xl p-2.5">
-                <span className="text-[10px] text-slate-500 dark:text-zinc-400 block">Database</span>
+                <span className="text-[10px] text-slate-600 dark:text-zinc-400 block">Database</span>
                 <div className="flex items-center gap-1 font-bold text-kyra-800 dark:text-sky-300">
                   <span className="h-1.5 w-1.5 rounded-full bg-sky-500"></span>
                   <span>SQLite Connected</span>
@@ -562,7 +564,8 @@ export default function SettingsModal({ isOpen, onClose }) {
           </button>
         </div>
       </div>
-    </div>,
+    </div>
+    </ModalPresence>,
     document.body
   );
 }

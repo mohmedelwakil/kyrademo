@@ -29,7 +29,7 @@ export default function DragOverlayCard({
       {/* Physical 3D elevated glass card with velocity-based sway & tilt */}
       <motion.div
         initial={{ scale: 1 }}
-        animate={{ scale: 1.055 }}
+        animate={{ scale: 1.03 }}
         transition={{ type: 'spring', stiffness: 420, damping: 24, mass: 0.7 }}
         style={{
           transformPerspective: 1100,

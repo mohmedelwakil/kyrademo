@@ -142,9 +142,9 @@ export default function ProjectFilesTree({
             className="flex w-full items-center gap-1.5 rounded-lg py-1.5 pr-2 text-left text-[11px] font-medium text-slate-700 dark:text-zinc-300 glass-hover transition-colors"
           >
             {isExpanded ? (
-              <ChevronDown className="h-3 w-3 text-slate-500 dark:text-zinc-400 shrink-0" />
+              <ChevronDown className="h-3 w-3 text-slate-600 dark:text-zinc-400 shrink-0" />
             ) : (
-              <ChevronRight className="h-3 w-3 text-slate-500 dark:text-zinc-400 shrink-0" />
+              <ChevronRight className="h-3 w-3 text-slate-600 dark:text-zinc-400 shrink-0" />
             )}
             {isExpanded ? (
               <FolderOpen className="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-300 shrink-0" />
@@ -297,7 +297,7 @@ export default function ProjectFilesTree({
       {/* Filter input */}
       <div className="px-3 pt-2.5 pb-1.5">
         <div className="relative">
-          <Search className="absolute left-2.5 top-2 h-3 w-3 text-slate-500 dark:text-zinc-400" />
+          <Search className="absolute left-2.5 top-2 h-3 w-3 text-slate-600 dark:text-zinc-400" />
           <input
             type="text"
             placeholder="Filter project files..."
@@ -308,17 +308,36 @@ export default function ProjectFilesTree({
         </div>
       </div>
 
-      {/* Connection Mode Helper Banner */}
+      {/* Scrollable File Tree */}
+      <div
+        onScroll={() => onTreeLayoutChange?.()}
+        className={`flex-1 overflow-y-auto px-2 pt-1 space-y-0.5 ${connectingTaskId ? 'pb-14' : 'pb-3'}`}
+      >
+        {treeNodes.length === 0 ? (
+          <div className="glass-subpanel m-2 flex h-36 flex-col items-center justify-center rounded-xl border-dashed p-4 text-center">
+            <p className="text-xs font-medium text-slate-700 dark:text-zinc-300">No files loaded</p>
+            <p className="text-[10px] text-slate-600 dark:text-zinc-400 mt-1">
+              Use File → Open Folder in the top navbar to connect a directory.
+            </p>
+          </div>
+        ) : (
+          treeNodes.map((node) => renderNode(node, 0))
+        )}
+      </div>
+      {/* Connection-mode hint floats over the bottom edge: inserting it inline would
+          push every file row (and its wire port) down mid-drag. */}
       <AnimatePresence>
         {connectingTaskId && (
           <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
-            className="px-3 overflow-hidden"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 10 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+            className="pointer-events-none absolute inset-x-3 bottom-3 z-10"
+            role="status"
           >
-            <div className="my-1 flex items-center gap-2 rounded-xl border border-cyan-400/40 bg-cyan-400/15 px-2.5 py-1.5 text-[10px] font-medium text-slate-800 dark:text-cyan-200 shadow-[0_0_12px_rgba(34,211,238,0.18)]">
-              <Link2 className="h-3 w-3 text-cyan-600 dark:text-cyan-300 shrink-0" />
+            <div className="glass-dropdown flex items-center gap-2 !rounded-xl border-cyan-400/40 px-2.5 py-1.5 text-[10px] font-medium text-slate-800 dark:text-cyan-100 shadow-[0_0_14px_rgba(34,211,238,0.2)]">
+              <Link2 className="h-3 w-3 text-cyan-700 dark:text-cyan-300 shrink-0" />
               <span>
                 {isWireDragging
                   ? 'Drop onto a file port to couple'
@@ -328,23 +347,6 @@ export default function ProjectFilesTree({
           </motion.div>
         )}
       </AnimatePresence>
-
-      {/* Scrollable File Tree */}
-      <div
-        onScroll={() => onTreeLayoutChange?.()}
-        className="flex-1 overflow-y-auto px-2 pb-3 pt-1 space-y-0.5"
-      >
-        {treeNodes.length === 0 ? (
-          <div className="glass-subpanel m-2 flex h-36 flex-col items-center justify-center rounded-xl border-dashed p-4 text-center">
-            <p className="text-xs font-medium text-slate-700 dark:text-zinc-300">No files loaded</p>
-            <p className="text-[10px] text-slate-500 dark:text-zinc-400 mt-1">
-              Use File → Open Folder in the top navbar to connect a directory.
-            </p>
-          </div>
-        ) : (
-          treeNodes.map((node) => renderNode(node, 0))
-        )}
-      </div>
     </motion.aside>
   );
 }

@@ -126,7 +126,7 @@ export default function LandingPage() {
           <div className="glass-control inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs mb-6">
             <span className="flex h-2 w-2 rounded-full bg-sky-500 animate-pulse" />
             <span className="font-bold text-slate-900 dark:text-zinc-100">kyraAI 2.0</span>
-            <span className="text-slate-400 dark:text-zinc-500">•</span>
+            <span className="text-slate-500 dark:text-zinc-400">•</span>
             <span className="text-kyra-800 dark:text-sky-300 font-semibold">Agile Kanban · Git Sync · Dual AI</span>
           </div>
 

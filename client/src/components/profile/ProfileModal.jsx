@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import ModalPresence from '../common/ModalPresence';
 import { createPortal } from 'react-dom';
 import {
   X,
@@ -57,7 +58,7 @@ export default function ProfileModal({ isOpen, onClose }) {
     };
   }, [isOpen, onClose]);
 
-  if (!isOpen || !user) return null;
+  if (!isOpen || !user) return createPortal(<ModalPresence open={false} />, document.body);
 
   const handleSave = async (e) => {
     e.preventDefault();
@@ -100,6 +101,7 @@ export default function ProfileModal({ isOpen, onClose }) {
   };
 
   return createPortal(
+    <ModalPresence open>
     <div
       className="fixed inset-0 z-[10000] flex items-center justify-center p-4 sm:p-6 bg-black/45 backdrop-blur-md overflow-y-auto animate-fade-in"
       onClick={(e) => {
@@ -326,7 +328,8 @@ export default function ProfileModal({ isOpen, onClose }) {
           </button>
         </div>
       </div>
-    </div>,
+    </div>
+    </ModalPresence>,
     document.body
   );
 }

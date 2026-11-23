@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import ModalPresence from '../common/ModalPresence';
 import { createPortal } from 'react-dom';
 import {
   X,
@@ -37,7 +38,7 @@ export default function ProjectMembersModal({ isOpen, onClose }) {
   const [copiedLink, setCopiedLink] = useState(false);
   const [actionError, setActionError] = useState('');
 
-  if (!isOpen || !activeProject) return null;
+  if (!isOpen || !activeProject) return createPortal(<ModalPresence open={false} />, document.body);
 
   const handleSendInvite = async (e) => {
     e.preventDefault();
@@ -108,6 +109,7 @@ export default function ProjectMembersModal({ isOpen, onClose }) {
   };
 
   return createPortal(
+    <ModalPresence open>
     <div
       className="fixed inset-0 z-[10000] flex items-center justify-center p-3 sm:p-6 bg-black/45 backdrop-blur-md overflow-y-auto animate-fade-in"
       onClick={(e) => {
@@ -272,7 +274,7 @@ export default function ProjectMembersModal({ isOpen, onClose }) {
                         {member.email}
                       </p>
                       {member.userId && (
-                        <p className="font-mono text-[10px] text-slate-500 dark:text-zinc-500 truncate" title="Unique User ID">ID: {member.userId}</p>
+                        <p className="font-mono text-[10px] text-slate-600 dark:text-zinc-400 truncate" title="Unique User ID">ID: {member.userId}</p>
                       )}
                     </div>
                   </div>
@@ -307,7 +309,7 @@ export default function ProjectMembersModal({ isOpen, onClose }) {
                     <button
                       type="button"
                       onClick={() => handleRemoveMember(member.id, member.name)}
-                      className="glass-control rounded-lg p-1.5 text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white"
+                      className="glass-control rounded-lg p-1.5 text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white"
                       title="Remove member from project"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -334,7 +336,8 @@ export default function ProjectMembersModal({ isOpen, onClose }) {
           </button>
         </div>
       </div>
-    </div>,
+    </div>
+    </ModalPresence>,
     document.body
   );
 }

@@ -271,7 +271,7 @@ export default function ProjectsView() {
                           </span>
                         )
                       ) : (
-                        <span className="text-slate-500 dark:text-zinc-500 text-[10px]">No end date set</span>
+                        <span className="text-slate-600 dark:text-zinc-400 text-[10px]">No end date set</span>
                       )}
                     </div>
                     <div className="flex items-center justify-between text-[11px] font-mono text-slate-800 dark:text-zinc-200">
@@ -312,7 +312,7 @@ export default function ProjectsView() {
 
                     <button
                       onClick={() => setDeleteCandidate(p)}
-                      className="flex items-center gap-1 p-1.5 rounded-xl text-slate-500 dark:text-zinc-400 glass-hover hover:text-slate-900 dark:hover:text-white transition-colors"
+                      className="flex items-center gap-1 p-1.5 rounded-xl text-slate-600 dark:text-zinc-400 glass-hover hover:text-slate-900 dark:hover:text-white transition-colors"
                       title="Delete project"
                     >
                       <Trash2 className="h-4 w-4" />

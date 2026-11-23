@@ -234,6 +234,7 @@ const TaskFileConnectionsOverlay = forwardRef(function TaskFileConnectionsOverla
           filter="url(#kyraCyanGlow)"
         />
         <path d={`M ${origin.x} ${origin.y} L ${hub.x} ${hub.y}`} fill="none" stroke="url(#kyraCyanStroke)" strokeWidth={2.5} strokeLinecap="round" />
+        {hasConnections && <path d={`M ${origin.x} ${origin.y} L ${hub.x} ${hub.y}`} className="wire-pulse" fill="none" />}
 
         <circle cx={origin.x} cy={origin.y} r={5} fill="#ecfeff" stroke="#22d3ee" strokeWidth={2.5} filter="url(#kyraCyanGlow)" />
 
@@ -263,6 +264,8 @@ const TaskFileConnectionsOverlay = forwardRef(function TaskFileConnectionsOverla
                 animate={{ pathLength: 1 }}
                 transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
               />
+              {/* Energy pulse: unfiltered, so the dash animation repaints only this thin stroke. */}
+              <path d={branchPath} className="wire-pulse" fill="none" />
               <circle cx={target.x} cy={target.y} r={5.5} fill="#ecfeff" stroke="#22d3ee" strokeWidth={2.5} filter="url(#kyraCyanGlow)" />
             </g>
           );

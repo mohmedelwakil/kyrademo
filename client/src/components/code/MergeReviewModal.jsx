@@ -89,7 +89,7 @@ export default function MergeReviewModal({ branchName, conflicts, busy, error, o
         </div>
 
         <div className="glass-column-header flex items-center justify-between gap-3 border-t glass-divider px-6 py-3.5">
-          <span role={error ? 'alert' : undefined} className={`text-[11px] ${error ? 'font-semibold text-rose-700 dark:text-rose-300' : 'text-slate-600 dark:text-zinc-400'}`}>
+          <span role={error ? 'alert' : undefined} className={`text-[11px] ${error ? 'app-alert' : 'text-slate-600 dark:text-zinc-400'}`}>
             {error || (decided ? 'Ready to merge.' : 'Choose a version for every file to continue.')}
           </span>
           <div className="flex gap-2">

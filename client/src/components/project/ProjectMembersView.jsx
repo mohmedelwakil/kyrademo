@@ -334,7 +334,7 @@ export default function ProjectMembersView() {
       <div className="space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="relative flex-1 max-w-md">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-500 dark:text-zinc-400" />
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-600 dark:text-zinc-400" />
             <input
               type="text"
               placeholder="Search members by name or email..."
@@ -346,7 +346,7 @@ export default function ProjectMembersView() {
 
           <div className="flex items-center gap-2.5">
             <div className="flex items-center gap-1.5 text-xs">
-              <Filter className="h-3.5 w-3.5 text-slate-500 dark:text-zinc-400" />
+              <Filter className="h-3.5 w-3.5 text-slate-600 dark:text-zinc-400" />
               <select
                 value={roleFilter}
                 onChange={(e) => setRoleFilter(e.target.value)}
@@ -409,7 +409,7 @@ export default function ProjectMembersView() {
                           {member.email}
                         </p>
                         {member.userId && (
-                          <p className="font-mono text-[10px] text-slate-500 dark:text-zinc-500 truncate" title="Unique User ID">ID: {member.userId}</p>
+                          <p className="font-mono text-[10px] text-slate-600 dark:text-zinc-400 truncate" title="Unique User ID">ID: {member.userId}</p>
                         )}
                       </div>
                     </div>
@@ -488,7 +488,7 @@ export default function ProjectMembersView() {
 
         {filteredMembers.length === 0 && (
           <div className="glass-subpanel rounded-2xl border-dashed p-8 text-center">
-            <Users className="h-8 w-8 text-slate-500 dark:text-zinc-400 mx-auto mb-2" />
+            <Users className="h-8 w-8 text-slate-600 dark:text-zinc-400 mx-auto mb-2" />
             <p className="text-xs font-semibold text-slate-800 dark:text-zinc-200">
               No project members found matching your search.
             </p>

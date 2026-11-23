@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import ModalPresence from '../common/ModalPresence';
 import {
   X,
   CheckSquare,
@@ -74,7 +75,7 @@ export default function TaskDetailModal() {
     }
   };
 
-  if (!selectedTask) return null;
+  if (!selectedTask) return <ModalPresence open={false} />;
 
   const permTask = task || selectedTask;
   const canProgress = perms.canProgressTask(permTask);
@@ -161,6 +162,7 @@ export default function TaskDetailModal() {
   const subtaskPercent = totalSubtasks > 0 ? Math.round((completedCount / totalSubtasks) * 100) : 0;
 
   return (
+    <ModalPresence open>
     <div
       onClick={(e) => {
         if (e.target === e.currentTarget) setSelectedTask(null);
@@ -318,7 +320,7 @@ export default function TaskDetailModal() {
                       }
 
                       if (!due) {
-                        return <span className="ml-2 text-[11px] text-slate-500 dark:text-zinc-400">No deadline set</span>;
+                        return <span className="ml-2 text-[11px] text-slate-600 dark:text-zinc-400">No deadline set</span>;
                       }
 
                       const now = new Date();
@@ -353,7 +355,7 @@ export default function TaskDetailModal() {
                       );
                     })()
                   ) : (
-                    <span className="ml-2 text-[11px] text-slate-500 dark:text-zinc-400">No deadline set</span>
+                    <span className="ml-2 text-[11px] text-slate-600 dark:text-zinc-400">No deadline set</span>
                   )}
                 </div>
               </div>
@@ -374,7 +376,7 @@ export default function TaskDetailModal() {
                   onChange={(e) => handleUpdateField({ dueDate: e.target.value ? new Date(e.target.value).toISOString() : null })}
                   className={`rounded-xl border px-2.5 py-1 text-xs font-mono transition-all ${
                     !isLeadOrAdmin
-                      ? 'glass-subpanel text-slate-500 dark:text-zinc-500 cursor-not-allowed opacity-75'
+                      ? 'glass-subpanel text-slate-600 dark:text-zinc-400 cursor-not-allowed opacity-75'
                       : 'glass-control focus:outline-none'
                   }`}
                   title={!isLeadOrAdmin ? 'Only the Project Owner or Admin can extend the task deadline' : 'Update or extend task deadline'}
@@ -459,9 +461,9 @@ export default function TaskDetailModal() {
                     {st.completed ? (
                       <CheckSquare className="h-4 w-4 text-kyra-600 dark:text-sky-400 shrink-0" />
                     ) : (
-                      <Square className="h-4 w-4 text-slate-500 dark:text-zinc-400 shrink-0" />
+                      <Square className="h-4 w-4 text-slate-600 dark:text-zinc-400 shrink-0" />
                     )}
-                    <span className={st.completed ? 'line-through text-slate-500 dark:text-zinc-500' : 'text-slate-900 dark:text-zinc-100 font-medium'}>
+                    <span className={st.completed ? 'line-through text-slate-600 dark:text-zinc-400' : 'text-slate-900 dark:text-zinc-100 font-medium'}>
                       {st.title}
                     </span>
                   </button>
@@ -470,7 +472,7 @@ export default function TaskDetailModal() {
                   <button
                     onClick={() => handleDeleteSubtask(st.id)}
                     aria-label={`Delete subtask ${st.title}`}
-                    className="opacity-0 group-hover:opacity-100 p-1 text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white transition-all"
+                    className="opacity-0 group-hover:opacity-100 p-1 text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white transition-all"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
@@ -556,7 +558,7 @@ export default function TaskDetailModal() {
 
             <div className="space-y-2.5 max-h-56 overflow-y-auto mb-3">
               {(task?.comments || []).length === 0 ? (
-                <p className="text-xs text-slate-500 dark:text-zinc-500 italic">No comments yet. Start the discussion!</p>
+                <p className="text-xs text-slate-600 dark:text-zinc-400 italic">No comments yet. Start the discussion!</p>
               ) : (
                 task.comments.map((cm) => (
                   <div key={cm.id} className="glass-card-surface rounded-xl p-2.5 text-xs">
@@ -568,9 +570,9 @@ export default function TaskDetailModal() {
                           className="h-5 w-5 rounded-full object-cover ring-1 ring-white/80 dark:ring-white/20"
                         />
                         <span className="font-semibold text-slate-900 dark:text-zinc-100">{cm.user?.name}</span>
-                        <span className="text-[10px] text-slate-500 dark:text-zinc-400">{cm.user?.role}</span>
+                        <span className="text-[10px] text-slate-600 dark:text-zinc-400">{cm.user?.role}</span>
                       </div>
-                      <span className="text-[10px] text-slate-500 dark:text-zinc-500">
+                      <span className="text-[10px] text-slate-600 dark:text-zinc-400">
                         {new Date(cm.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                       </span>
                     </div>
@@ -603,5 +605,6 @@ export default function TaskDetailModal() {
         </div>
       </div>
     </div>
+    </ModalPresence>
   );
 }

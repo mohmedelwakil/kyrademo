@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import ModalPresence from '../common/ModalPresence';
 import confetti from 'canvas-confetti';
 import {
   X,
@@ -7,6 +8,7 @@ import {
   CheckCircle2,
   Cpu
 } from 'lucide-react';
+import AiBadge from '../common/AiBadge';
 import { useProject } from '../../context/ProjectContext';
 import { api } from '../../api';
 import { useProjectPermissions } from '../../features/auth/permissions';
@@ -34,7 +36,7 @@ export default function AiTaskGeneratorModal() {
     localStorage.setItem('kyra_ai_provider', prov);
   };
 
-  if (!isAiGeneratorOpen) return null;
+  if (!isAiGeneratorOpen) return <ModalPresence open={false} />;
 
   const handleGenerate = async (e) => {
     if (e) e.preventDefault();
@@ -63,6 +65,7 @@ export default function AiTaskGeneratorModal() {
       await api.approveAiTasks(activeProject.id, generatedTasks);
 
       confetti({
+        disableForReducedMotion: true,
         particleCount: 60,
         spread: 70,
         origin: { y: 0.6 },
@@ -89,6 +92,7 @@ export default function AiTaskGeneratorModal() {
   ];
 
   return (
+    <ModalPresence open>
     <div
       onClick={(e) => {
         if (e.target === e.currentTarget) setIsAiGeneratorOpen(false);
@@ -128,7 +132,7 @@ export default function AiTaskGeneratorModal() {
                 onClick={() => handleSwitchProvider('ollama')}
                 className={`px-2.5 py-1 rounded-lg font-semibold text-[10px] transition-all ${
                   activeProvider === 'ollama'
-                    ? 'bg-ice-navy dark:bg-sky-500 text-white shadow-xs'
+                    ? 'bg-ice-navy dark:bg-sky-700 text-white shadow-xs'
                     : 'text-slate-700 dark:text-zinc-300 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
@@ -139,7 +143,7 @@ export default function AiTaskGeneratorModal() {
                 onClick={() => handleSwitchProvider('gemini')}
                 className={`px-2.5 py-1 rounded-lg font-semibold text-[10px] transition-all ${
                   activeProvider === 'gemini'
-                    ? 'bg-ice-navy dark:bg-sky-500 text-white shadow-xs'
+                    ? 'bg-ice-navy dark:bg-sky-700 text-white shadow-xs'
                     : 'text-slate-700 dark:text-zinc-300 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
@@ -205,12 +209,7 @@ export default function AiTaskGeneratorModal() {
                     <div className="flex items-center justify-between">
                       <h4 className="font-semibold text-slate-900 dark:text-zinc-100 text-sm">{t.title}</h4>
                       <div className="flex items-center gap-2">
-                        <span
-                          className="inline-flex items-center gap-1 rounded-full border border-cyan-400/40 bg-cyan-400/10 px-2 py-0.5 text-[10px] font-bold text-cyan-800 dark:text-cyan-200"
-                          title="AI-generated suggestion — pending human approval"
-                        >
-                          <Sparkles className="h-3 w-3" aria-hidden="true" /> AI · Pending
-                        </span>
+                        <AiBadge label="Pending" title="AI-generated suggestion — pending human approval" />
                         <span className="glass-subpanel rounded px-1.5 py-0.5 font-mono text-[10px] text-slate-700 dark:text-zinc-300 font-semibold">
                           {t.storyPoints || 3} pts
                         </span>
@@ -244,7 +243,7 @@ export default function AiTaskGeneratorModal() {
           <div className="glass-column-header border-t glass-divider p-4 flex items-center justify-between gap-3">
             <span className="text-xs text-slate-700 dark:text-zinc-300">
               {error ? (
-                <span role="alert" className="text-rose-700 dark:text-rose-300">{error}</span>
+                <span role="alert" className="app-alert">{error}</span>
               ) : canApprove ? (
                 <>Review, then approve into <strong className="text-slate-900 dark:text-zinc-100">{activeProject?.title}</strong> → <strong>To Do</strong></>
               ) : (
@@ -267,5 +266,6 @@ export default function AiTaskGeneratorModal() {
         )}
       </div>
     </div>
+    </ModalPresence>
   );
 }

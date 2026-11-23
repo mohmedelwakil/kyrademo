@@ -130,7 +130,7 @@ export default function Navbar({ onToggleMobileMenu, isMobileMenuOpen, onOpenNew
                 <span className="max-w-[100px] truncate sm:max-w-[190px] font-semibold">
                   {activeProject?.title || 'Select Project'}
                 </span>
-                <ChevronDown className={`h-3.5 w-3.5 text-slate-500 dark:text-zinc-400 transition-transform duration-300 ${isProjectDropdownOpen ? 'rotate-180' : ''}`} />
+                <ChevronDown className={`h-3.5 w-3.5 text-slate-600 dark:text-zinc-400 transition-transform duration-300 ${isProjectDropdownOpen ? 'rotate-180' : ''}`} />
               </button>
             </div>
 
@@ -216,7 +216,7 @@ export default function Navbar({ onToggleMobileMenu, isMobileMenuOpen, onOpenNew
                     alt={user.name}
                     className="h-7 w-7 rounded-xl object-cover ring-1 ring-white/80 dark:ring-white/15"
                   />
-                  <ChevronDown className={`h-3.5 w-3.5 text-slate-500 dark:text-zinc-400 transition-transform duration-300 mr-1 ${isUserMenuOpen ? 'rotate-180' : ''}`} />
+                  <ChevronDown className={`h-3.5 w-3.5 text-slate-600 dark:text-zinc-400 transition-transform duration-300 mr-1 ${isUserMenuOpen ? 'rotate-180' : ''}`} />
                 </button>
 
                 {isUserMenuOpen && (

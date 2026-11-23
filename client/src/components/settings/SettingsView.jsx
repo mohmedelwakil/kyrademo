@@ -314,7 +314,7 @@ export default function SettingsView() {
             onClick={() => handleSelectProvider('ollama')}
             className={`flex items-center justify-center gap-2 py-2 rounded-xl font-bold transition-all ${
               aiProvider === 'ollama'
-                ? 'bg-ice-navy dark:bg-sky-500 text-white shadow-sm'
+                ? 'bg-ice-navy dark:bg-sky-700 text-white shadow-sm'
                 : 'text-slate-700 dark:text-zinc-300 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
@@ -327,7 +327,7 @@ export default function SettingsView() {
             onClick={() => handleSelectProvider('gemini')}
             className={`flex items-center justify-center gap-2 py-2 rounded-xl font-bold transition-all ${
               aiProvider === 'gemini'
-                ? 'bg-ice-navy dark:bg-sky-500 text-white shadow-sm'
+                ? 'bg-ice-navy dark:bg-sky-700 text-white shadow-sm'
                 : 'text-slate-700 dark:text-zinc-300 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
@@ -348,7 +348,7 @@ export default function SettingsView() {
                   Ollama Endpoint URL
                 </label>
                 <div className="relative">
-                  <Server className="absolute left-3 top-2.5 h-4 w-4 text-slate-500 dark:text-zinc-400" />
+                  <Server className="absolute left-3 top-2.5 h-4 w-4 text-slate-600 dark:text-zinc-400" />
                   <input
                     type="text"
                     placeholder="http://localhost:11434"
@@ -382,7 +382,7 @@ export default function SettingsView() {
                   onClick={() => { setOllamaModel(m); localStorage.setItem('kyra_ollama_model', m); }}
                   className={`rounded-lg px-2.5 py-1 text-xs font-mono transition-all ${
                     ollamaModel === m
-                      ? 'bg-ice-navy dark:bg-sky-500 text-white font-bold'
+                      ? 'bg-ice-navy dark:bg-sky-700 text-white font-bold'
                       : 'glass-control'
                   }`}
                 >
@@ -404,7 +404,7 @@ export default function SettingsView() {
                       onClick={() => { setOllamaModel(m); localStorage.setItem('kyra_ollama_model', m); }}
                       className={`rounded-lg px-2.5 py-1 text-xs font-mono transition-all ${
                         ollamaModel === m
-                          ? 'bg-ice-navy dark:bg-sky-500 text-white font-bold'
+                          ? 'bg-ice-navy dark:bg-sky-700 text-white font-bold'
                           : 'glass-control'
                       }`}
                     >
@@ -463,7 +463,7 @@ export default function SettingsView() {
                   Gemini API Key
                 </label>
                 <div className="relative">
-                  <Key className="absolute left-3 top-2.5 h-4 w-4 text-slate-500 dark:text-zinc-400" />
+                  <Key className="absolute left-3 top-2.5 h-4 w-4 text-slate-600 dark:text-zinc-400" />
                   <input
                     type="password"
                     placeholder="AIzaSy..."
@@ -506,7 +506,7 @@ export default function SettingsView() {
                   }}
                   className={`rounded-lg px-2.5 py-1 text-xs font-mono transition-all ${
                     geminiModel === m.id
-                      ? 'bg-ice-navy dark:bg-sky-500 text-white font-bold'
+                      ? 'bg-ice-navy dark:bg-sky-700 text-white font-bold'
                       : 'glass-control'
                   }`}
                 >
@@ -603,7 +603,7 @@ export default function SettingsView() {
                     Start Date
                   </label>
                   <div className="relative">
-                    <Calendar className="absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-500 dark:text-zinc-400" />
+                    <Calendar className="absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-600 dark:text-zinc-400" />
                     <input
                       type="date"
                       value={projectStartDate}
@@ -618,7 +618,7 @@ export default function SettingsView() {
                     Target Deadline / End Date
                   </label>
                   <div className="relative">
-                    <Clock className="absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-500 dark:text-zinc-400" />
+                    <Clock className="absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-600 dark:text-zinc-400" />
                     <input
                       type="date"
                       value={projectEndDate}

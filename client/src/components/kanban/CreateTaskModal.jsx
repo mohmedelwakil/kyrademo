@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import ModalPresence from '../common/ModalPresence';
 import { X, Sparkles, Plus, Trash2 } from 'lucide-react';
 import { useProject } from '../../context/ProjectContext';
 import { api } from '../../api';
@@ -29,7 +30,7 @@ export default function CreateTaskModal() {
   const [isGeneratingAi, setIsGeneratingAi] = useState(false);
 
   // Creating work items is an Owner/Admin action (enforced by the API as well).
-  if (!isCreateTaskModalOpen || !can('task:create')) return null;
+  if (!isCreateTaskModalOpen || !can('task:create')) return <ModalPresence open={false} />;
 
   const handleAddSubtaskField = () => {
     setSubtasks([...subtasks, '']);
@@ -103,6 +104,7 @@ export default function CreateTaskModal() {
   };
 
   return (
+    <ModalPresence open>
     <div
       onClick={(e) => {
         if (e.target === e.currentTarget) setIsCreateTaskModalOpen(false);
@@ -290,7 +292,7 @@ export default function CreateTaskModal() {
                     <button
                       type="button"
                       onClick={() => handleRemoveSubtaskField(idx)}
-                      className="text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white p-1"
+                      className="text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white p-1"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
@@ -302,7 +304,7 @@ export default function CreateTaskModal() {
 
           <div className="pt-3 border-t glass-divider flex items-center justify-end gap-2.5">
             {error && (
-              <span role="alert" className="mr-auto text-[11px] font-semibold text-rose-700 dark:text-rose-300">
+              <span role="alert" className="mr-auto text-[11px] app-alert">
                 {error}
               </span>
             )}
@@ -324,5 +326,6 @@ export default function CreateTaskModal() {
         </form>
       </div>
     </div>
+    </ModalPresence>
   );
 }

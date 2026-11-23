@@ -39,9 +39,9 @@ const CARD_CONTENT = (
     <>
       {/* Header: Key, Type, Priority */}
       <div className="flex items-center justify-between gap-2 mb-2">
-        <div className="flex items-center gap-1.5 min-w-0">
+        <div className="flex items-center gap-1.5 min-w-0 overflow-hidden">
           <span
-            className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold border ${currentType.bg}`}
+            className={`inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold border ${currentType.bg}`}
             title={`Issue Type: ${currentType.label}`}
           >
             <TypeIcon className="h-2.5 w-2.5 shrink-0" />
@@ -51,7 +51,7 @@ const CARD_CONTENT = (
             {task.key}
           </span>
           {task.storyPoints ? (
-            <span className="glass-badge rounded px-1.5 py-0.2 text-[10px] font-bold" title="Story Points">
+            <span className="glass-badge shrink-0 rounded px-1.5 py-0.2 text-[10px] font-bold" title="Story Points">
               {task.storyPoints}p
             </span>
           ) : null}
@@ -187,7 +187,7 @@ const CARD_CONTENT = (
               e.stopPropagation();
               setSelectedTask(task);
             }}
-            className="rounded-lg p-1 text-slate-500 dark:text-zinc-400 glass-hover hover:text-slate-900 dark:hover:text-white transition-all"
+            className="rounded-lg p-1 text-slate-600 dark:text-zinc-400 glass-hover hover:text-slate-900 dark:hover:text-white transition-all"
             title="Open task details"
           >
             <Maximize2 className="h-3 w-3" />

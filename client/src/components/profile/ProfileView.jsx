@@ -83,11 +83,11 @@ export default function ProfileView() {
 
             <p className="text-xs text-slate-600 dark:text-zinc-400 flex flex-wrap items-center justify-center sm:justify-start gap-3 mt-1">
               <span className="flex items-center gap-1">
-                <School className="h-3.5 w-3.5 text-slate-500 dark:text-zinc-400" />
+                <School className="h-3.5 w-3.5 text-slate-600 dark:text-zinc-400" />
                 {organization || 'University Team'}
               </span>
               <span className="flex items-center gap-1">
-                <Mail className="h-3.5 w-3.5 text-slate-500 dark:text-zinc-400" />
+                <Mail className="h-3.5 w-3.5 text-slate-600 dark:text-zinc-400" />
                 {user?.email}
               </span>
             </p>

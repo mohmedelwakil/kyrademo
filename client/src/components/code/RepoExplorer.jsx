@@ -130,7 +130,7 @@ export default function RepoExplorer() {
             <span className="glass-badge rounded px-1.5 py-0.5 font-bold">
               {latestCommit.hash}
             </span>
-            <span className="text-slate-500 dark:text-zinc-500 hidden sm:inline">
+            <span className="text-slate-600 dark:text-zinc-400 hidden sm:inline">
               {new Date(latestCommit.createdAt).toLocaleDateString()}
             </span>
           </div>
@@ -175,7 +175,7 @@ export default function RepoExplorer() {
                     <span className="truncate font-mono text-[11px]">{file.path}</span>
                   </div>
 
-                  <div className="flex items-center gap-2 text-[10px] text-slate-500 dark:text-zinc-400 font-mono shrink-0">
+                  <div className="flex items-center gap-2 text-[10px] text-slate-600 dark:text-zinc-400 font-mono shrink-0">
                     {file.lastCommitHash && (
                       <span className="glass-badge rounded px-1 py-0.5 font-semibold">
                         {file.lastCommitHash}
@@ -257,7 +257,7 @@ export default function RepoExplorer() {
               <pre className="overflow-x-auto leading-relaxed whitespace-pre font-mono">
                 {fileContent.split('\n').map((line, idx) => (
                   <div key={idx} className="flex glass-hover rounded px-1">
-                    <span className="w-8 shrink-0 select-none text-slate-500 dark:text-zinc-500 text-right pr-3">
+                    <span className="w-8 shrink-0 select-none text-slate-600 dark:text-zinc-400 text-right pr-3">
                       {idx + 1}
                     </span>
                     <span className="flex-1 text-slate-900 dark:text-zinc-200">{line}</span>

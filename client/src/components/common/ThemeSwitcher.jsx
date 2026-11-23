@@ -71,7 +71,7 @@ export default function ThemeSwitcher() {
         />
         <span className="hidden lg:inline text-[11px]">{activeMeta.name}</span>
         <ChevronDown
-          className={`h-3 w-3 text-slate-500 dark:text-zinc-400 transition-transform duration-300 ${
+          className={`h-3 w-3 text-slate-600 dark:text-zinc-400 transition-transform duration-300 ${
             isOpen ? 'rotate-180' : ''
           }`}
         />

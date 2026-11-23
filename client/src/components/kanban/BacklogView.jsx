@@ -108,6 +108,7 @@ export default function BacklogView() {
       }
 
       confetti({
+        disableForReducedMotion: true,
         particleCount: 80,
         spread: 100,
         origin: { y: 0.6 },
@@ -389,7 +390,7 @@ export default function BacklogView() {
                     <TypeIcon className="h-2.5 w-2.5" />
                   </span>
                   <span className="font-mono text-[10px] font-bold text-kyra-700 dark:text-sky-400">{task.key}</span>
-                  <span className="line-through text-slate-500 dark:text-zinc-500">{task.title}</span>
+                  <span className="line-through text-slate-600 dark:text-zinc-400">{task.title}</span>
                 </div>
                 {task.commits && task.commits.length > 0 && (
                   <span className="flex items-center gap-1 font-mono text-[10px] text-kyra-800 dark:text-sky-300 font-semibold">

@@ -147,7 +147,7 @@ export default function ActivityView() {
                     </div>
                   </div>
 
-                  <div className="text-right shrink-0 text-[10px] text-slate-500 dark:text-zinc-500 font-mono ml-4">
+                  <div className="text-right shrink-0 text-[10px] text-slate-600 dark:text-zinc-400 font-mono ml-4">
                     <span>{new Date(evt.timestamp).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}</span>
                   </div>
                 </div>

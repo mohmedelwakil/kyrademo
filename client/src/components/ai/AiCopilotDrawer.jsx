@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import ModalPresence from '../common/ModalPresence';
 import {
   Bot,
   X,
@@ -6,6 +7,7 @@ import {
   Sparkles,
   Cpu
 } from 'lucide-react';
+import AiBadge from '../common/AiBadge';
 import { useProject } from '../../context/ProjectContext';
 import { api } from '../../api';
 
@@ -83,9 +85,10 @@ export default function AiCopilotDrawer() {
     'Tips for project presentation & sprint review'
   ];
 
-  if (!isAiCopilotOpen) return null;
+  if (!isAiCopilotOpen) return <ModalPresence open={false} />;
 
   return (
+    <ModalPresence open>
     <div className="glass-modal fixed inset-y-0 right-0 z-[10000] flex w-full max-w-md flex-col border-l glass-divider animate-slide-right">
       {/* Header */}
       <div className="glass-column-header flex items-center justify-between p-4">
@@ -129,7 +132,7 @@ export default function AiCopilotDrawer() {
             onClick={() => handleSwitchProvider('ollama')}
             className={`px-2.5 py-0.5 rounded-lg font-semibold text-[10px] transition-all ${
               activeProvider === 'ollama'
-                ? 'bg-ice-navy dark:bg-sky-500 text-white shadow-xs'
+                ? 'bg-ice-navy dark:bg-sky-700 text-white shadow-xs'
                 : 'text-slate-700 dark:text-zinc-300 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
@@ -140,7 +143,7 @@ export default function AiCopilotDrawer() {
             onClick={() => handleSwitchProvider('gemini')}
             className={`px-2.5 py-0.5 rounded-lg font-semibold text-[10px] transition-all ${
               activeProvider === 'gemini'
-                ? 'bg-ice-navy dark:bg-sky-500 text-white shadow-xs'
+                ? 'bg-ice-navy dark:bg-sky-700 text-white shadow-xs'
                 : 'text-slate-700 dark:text-zinc-300 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
@@ -169,8 +172,9 @@ export default function AiCopilotDrawer() {
             key={idx}
             className={`flex flex-col ${m.role === 'user' ? 'items-end' : 'items-start'}`}
           >
-            <span className="text-[10px] text-slate-600 dark:text-zinc-400 font-medium mb-1 px-1">
+            <span className="mb-1 flex items-center gap-1.5 px-1 text-[10px] font-medium text-slate-600 dark:text-zinc-400">
               {m.role === 'user' ? (activeUser?.name || 'You') : 'kyraAI'}
+              {m.role !== 'user' && idx > 0 && <AiBadge label="Answer" />}
             </span>
             <div
               className={`rounded-2xl p-3.5 leading-relaxed max-w-[90%] ${
@@ -185,7 +189,7 @@ export default function AiCopilotDrawer() {
         ))}
         {loading && (
           <div className="flex items-center gap-2 text-slate-600 dark:text-zinc-400 text-xs py-2">
-            <Sparkles className="h-3.5 w-3.5 animate-spin text-kyra-700 dark:text-sky-400" />
+            <Sparkles className="h-3.5 w-3.5 animate-pulse text-kyra-700 dark:text-sky-400" />
             <span>kyraAI is thinking...</span>
           </div>
         )}
@@ -232,5 +236,6 @@ export default function AiCopilotDrawer() {
         </button>
       </form>
     </div>
+    </ModalPresence>
   );
 }
