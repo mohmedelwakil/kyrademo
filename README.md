@@ -67,20 +67,29 @@ DevOrbit eliminates this complexity:
 npm run install:all
 ```
 
-### 2. Configure Environment (Optional)
-The server works 100% out of the box with zero external configuration!
-To connect live Google Gemini cloud models, add your API key to `server/.env` (or configure it directly in the app Settings UI):
-```env
-PORT=5000
-DATABASE_URL="file:./dev.db"
-JWT_SECRET="devorbit_super_secret_jwt_key_2026_secure"
-GEMINI_API_KEY="your-gemini-api-key-here"
+### 2. Configure Environment
+Copy `server/.env.example` to `server/.env`. Every value has a working local
+default except `JWT_SECRET`, which is **required in production** (the server
+refuses to start without it) and auto-generated per run in development:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 ```
 
-### 3. Initialize & Seed Database
+To connect Google Gemini, add `GEMINI_API_KEY` (or set it in the app's Settings UI).
+
+### 3. Apply Migrations & Seed the Database
 ```bash
-npm run seed
+npm run migrate --prefix server   # create/upgrade the schema
+npm run seed                      # optional: sample data
 ```
+
+The schema is managed by **Prisma Migrate**, not `db push`. Migrations live in
+`server/prisma/migrations` and run forward on an existing database without
+losing data, so an existing `dev.db` is upgraded in place.
+
+> `npm run seed` **erases all existing data** before inserting the samples. Run
+> it on a fresh database only.
 This populates sample university graduation capstone (`SmartCampus AI`) and startup SaaS (`PulseTrack Health`) projects with realistic tasks, timeline dates, team personas (password: `demo123`; log in through the normal sign-in form), virtual code repositories, commits, and chat streams.
 
 ### 4. Run the Application
@@ -163,6 +172,37 @@ Project-scoped endpoints additionally require an **active membership** in that p
 | `GET`/`POST` | `/api/chat/:projectId` | Viewer |
 | `POST` | `/api/ai/breakdown` | Developer (preview only, never writes) |
 | `POST` | `/api/ai/breakdown/approve` | Admin (persists the human-reviewed tasks) |
+
+### 🗃️ Data model
+
+| Model | Purpose |
+|---|---|
+| `Project` / `ProjectMember` | Workspaces and the roles that govern them |
+| `Sprint` | Time-boxed iterations; `Task.sprintId` is null for backlog items |
+| `Task` / `Subtask` / `TaskComment` | Work items on the board |
+| `Branch` / `Commit` | Version history as a DAG — see below |
+| `TaskFileLink` | Spatial task-to-file coupling (the cyan wires) |
+| `RepoFile` | Ingested workspace files, unique per `(projectId, path)` |
+| `Blocker` / `Notification` | Impediment reporting and its alerts |
+| `UserSkill` + `User.specialization`/`experienceYears`/`availability` | Developer profiles used for skill-matched assignment |
+
+Prisma cannot express `enum` on SQLite, so role/status/type columns are `String`.
+Their allowed values live in `src/lib/roles.js`, `src/lib/taskRules.js` and
+`src/lib/domain.js`, and are enforced by Zod at the API boundary. They become
+real enums unchanged on PostgreSQL.
+
+### 🌳 Version history (the Control Tree)
+
+- Every commit belongs to exactly one `Branch` row and names its `parent`, so
+  history is a true DAG rather than a set of parallel lists.
+- A branch records the exact commit it was cut from (`forkPoint`), which is what
+  the Control Tree draws its Bézier fork paths from.
+- Commit hashes are **content-addressed**: a SHA-256 over the branch, parent,
+  author, message, timestamp and the exact set of file changes. The same content
+  always yields the same digest, and a prefix clash extends the hash rather than
+  randomising it (`src/lib/commitHash.js`).
+- History is **append-only**. Commits are added at a branch tip and never
+  rewritten — including the shorter hashes created before this scheme existed.
 
 ### 🔐 Roles & security model
 

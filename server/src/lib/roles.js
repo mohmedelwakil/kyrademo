@@ -25,16 +25,23 @@ export const CONTRIBUTOR_ROLES = Object.freeze([ROLES.OWNER, ROLES.ADMIN, ROLES.
 export const ALL_ROLES = Object.freeze([ROLES.OWNER, ROLES.ADMIN, ROLES.DEVELOPER, ROLES.VIEWER]);
 
 /**
- * Map legacy free-text role strings stored in ProjectMember.role onto the canonical enum.
- * Legacy values seen in the data: "Lead", "Developer", "QA", "Owner", "Admin".
+ * Map a stored role onto the canonical enum.
+ *
+ * Since the Phase 2 migration ProjectMember.role holds canonical values, but this
+ * still accepts the legacy free-text labels ("Lead", "QA", …) so that older
+ * clients, fixtures and imported data keep working.
+ *
+ * IMPORTANT: the alias lists below must stay in step with the CASE expression in
+ * prisma/migrations/20261123000000_phase2_domain_model/migration.sql.
+ *
  * @param {string | null | undefined} raw
  * @returns {'OWNER'|'ADMIN'|'DEVELOPER'|'VIEWER'}
  */
 export function normalizeRole(raw) {
   const r = String(raw || '').trim().toLowerCase();
-  if (r === 'owner' || r === 'project owner') return ROLES.OWNER;
-  if (r === 'admin' || r === 'lead' || r === 'project admin' || r === 'tech lead') return ROLES.ADMIN;
-  if (r === 'viewer' || r === 'qa' || r === 'supervisor' || r === 'reviewer' || r === 'read-only') return ROLES.VIEWER;
+  if (['owner', 'project owner'].includes(r)) return ROLES.OWNER;
+  if (['admin', 'lead', 'project admin', 'tech lead', 'product owner'].includes(r)) return ROLES.ADMIN;
+  if (['viewer', 'qa', 'qa engineer', 'supervisor', 'reviewer', 'read-only'].includes(r)) return ROLES.VIEWER;
   return ROLES.DEVELOPER;
 }
 
@@ -87,10 +94,15 @@ export function permissionsFor(role) {
   return Object.keys(PERMISSIONS).filter((p) => PERMISSIONS[p].includes(canonical));
 }
 
-/** Legacy display label stored in ProjectMember.role until the Phase 2 migration. */
+/**
+ * Human-readable label for a canonical role. Presentation only — the database
+ * stores the canonical value (OWNER/ADMIN/DEVELOPER/VIEWER).
+ */
 export const ROLE_LABELS = Object.freeze({
   OWNER: 'Owner',
   ADMIN: 'Admin',
   DEVELOPER: 'Developer',
   VIEWER: 'Viewer'
 });
+
+export const roleLabel = (role) => ROLE_LABELS[normalizeRole(role)];

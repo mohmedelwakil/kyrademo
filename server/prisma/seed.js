@@ -4,16 +4,23 @@ import bcrypt from 'bcryptjs';
 const prisma = new PrismaClient();
 
 async function main() {
-  console.log('🌱 Seeding DevOrbit database with auth & timeline data...');
+  console.log('🌱 Seeding Kyra database with auth, roles, sprints & branches...');
 
-  // Clean existing tables
+  // Clean existing tables (children first; most cascade from Project/User anyway)
+  await prisma.notification.deleteMany();
+  await prisma.blocker.deleteMany();
+  await prisma.taskFileLink.deleteMany();
   await prisma.taskComment.deleteMany();
   await prisma.chatMessage.deleteMany();
   await prisma.subtask.deleteMany();
   await prisma.commit.deleteMany();
+  await prisma.branch.deleteMany();
   await prisma.repoFile.deleteMany();
   await prisma.task.deleteMany();
+  await prisma.sprint.deleteMany();
+  await prisma.projectMember.deleteMany();
   await prisma.project.deleteMany();
+  await prisma.userSkill.deleteMany();
   await prisma.user.deleteMany();
 
   const defaultPassword = await bcrypt.hash('demo123', 10);
@@ -76,7 +83,8 @@ async function main() {
       key: 'CAMPUS',
       description: 'University graduation capstone project: AI-driven campus navigation, automated schedule sync, and student help desk.',
       category: 'College Capstone Project',
-      repoName: 'smart-campus-ai'
+      repoName: 'smart-campus-ai',
+      createdById: alex.id
     }
   });
 
@@ -86,11 +94,52 @@ async function main() {
       key: 'PULSE',
       description: 'Startup MVP: Real-time biometric monitoring and telemetry stream alerts for clinics and wearable fitness tracking.',
       category: 'Startup SaaS',
-      repoName: 'pulse-track-mvp'
+      repoName: 'pulse-track-mvp',
+      createdById: marcus.id
     }
   });
 
-  console.log('✅ Created sample projects');
+  // 2b. Technical profiles + project membership (required: every route is membership-scoped)
+  const profiles = [
+    { user: alex, specialization: 'Distributed Systems', experienceYears: 8, skills: [['architecture', 5], ['node', 5], ['postgres', 4]] },
+    { user: sarah, specialization: 'Frontend & Design Systems', experienceYears: 5, skills: [['react', 5], ['css', 5], ['accessibility', 4]] },
+    { user: marcus, specialization: 'Backend & Cloud', experienceYears: 6, skills: [['node', 4], ['docker', 5], ['ci-cd', 4]] },
+    { user: elena, specialization: 'Applied AI', experienceYears: 3, skills: [['llm', 5], ['python', 4], ['prompting', 5]] }
+  ];
+  for (const { user, specialization, experienceYears, skills } of profiles) {
+    await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        specialization,
+        experienceYears,
+        skills: { create: skills.map(([name, level]) => ({ name, level })) }
+      }
+    });
+  }
+
+  const membership = async (project, user, role) =>
+    prisma.projectMember.create({
+      data: {
+        projectId: project.id,
+        userId: user.id,
+        email: user.email,
+        name: user.name,
+        role,
+        status: 'ACTIVE',
+        joinedAt: new Date()
+      }
+    });
+
+  await membership(projectCampus, alex, 'OWNER');
+  await membership(projectCampus, sarah, 'DEVELOPER');
+  await membership(projectCampus, elena, 'DEVELOPER');
+  await membership(projectCampus, marcus, 'ADMIN');
+
+  await membership(projectPulse, marcus, 'OWNER');
+  await membership(projectPulse, sarah, 'DEVELOPER');
+  await membership(projectPulse, alex, 'VIEWER');
+
+  console.log('✅ Created sample projects, technical profiles and memberships');
 
   const now = new Date();
   const dayMs = 86400000;
@@ -311,12 +360,17 @@ async function main() {
 
   console.log('✅ Created tasks & subtasks with timeline dates');
 
-  // 5. Create Commits with Task Linkages
+  // 5. Create branches and commits (a commit belongs to a branch and names its parent)
+  const trunk = async (project) =>
+    prisma.branch.create({ data: { projectId: project.id, name: 'main', isProtected: true, createdById: project.createdById } });
+  const campusMain = await trunk(projectCampus);
+  await trunk(projectPulse);
+
   const commit1 = await prisma.commit.create({
     data: {
+      branchId: campusMain.id,
       hash: '9f2a41d',
       message: 'feat: initialize frontend layout with 3D perspective cards [fixes #CAMPUS-101]',
-      branch: 'main',
       authorId: sarah.id,
       projectId: projectCampus.id,
       taskId: task1.id,
@@ -331,9 +385,10 @@ async function main() {
 
   const commit2 = await prisma.commit.create({
     data: {
+      branchId: campusMain.id,
+      parentId: commit1.id,
       hash: 'c4e8b30',
       message: 'feat(ai): integrate Orbit AI copilot with smart task breakdown [fixes #CAMPUS-102]',
-      branch: 'main',
       authorId: elena.id,
       projectId: projectCampus.id,
       taskId: task2.id,
@@ -346,7 +401,25 @@ async function main() {
     }
   });
 
-  console.log('✅ Created commit records');
+  console.log('✅ Created branches and commit records');
+
+  // 5b. An active sprint holding the work already in flight
+  const sprint = await prisma.sprint.create({
+    data: {
+      projectId: projectCampus.id,
+      name: 'Sprint 1',
+      goal: 'Ship the core board, AI copilot and repository explorer.',
+      status: 'ACTIVE',
+      order: 1,
+      startDate: new Date(now.getTime() - 7 * dayMs),
+      endDate: new Date(now.getTime() + 7 * dayMs)
+    }
+  });
+  await prisma.task.updateMany({
+    where: { projectId: projectCampus.id, status: { in: ['IN_PROGRESS', 'REVIEW'] } },
+    data: { sprintId: sprint.id }
+  });
+  console.log('✅ Created active sprint');
 
   // 6. Create Virtual Repository Files for SmartCampus AI
   await prisma.repoFile.createMany({
@@ -444,7 +517,36 @@ async function main() {
   });
 
   console.log('✅ Seeded chat messages');
-  console.log('🎉 Database seeding complete!');
+
+  // 9. One open blocker, with the notification it raises for the project admins
+  const blocker = await prisma.blocker.create({
+    data: {
+      projectId: projectCampus.id,
+      taskId: task2.id,
+      reportedById: elena.id,
+      title: 'Ollama model download blocked on the lab network',
+      description: 'The campus firewall blocks the model registry, so local AI cannot be tested from the lab.',
+      severity: 'HIGH',
+      status: 'OPEN'
+    }
+  });
+  const campusAdmins = await prisma.projectMember.findMany({
+    where: { projectId: projectCampus.id, role: { in: ['OWNER', 'ADMIN'] }, userId: { not: null } },
+    select: { userId: true }
+  });
+  await prisma.notification.createMany({
+    data: campusAdmins.map((m) => ({
+      userId: m.userId,
+      projectId: projectCampus.id,
+      type: 'BLOCKER_REPORTED',
+      title: 'Blocker reported on CAMPUS-102',
+      body: blocker.title,
+      entityId: blocker.id,
+      actorId: elena.id
+    }))
+  });
+  console.log('✅ Seeded a blocker and its notifications');
+  console.log('🎉 Database seeding complete! Sign in with any seeded email and password demo123.');
 }
 
 main()

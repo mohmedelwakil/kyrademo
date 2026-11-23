@@ -1,3 +1,10 @@
+// Kyra — data model.
+//
+// NOTE ON ENUMS: Prisma does not support `enum` on SQLite, so role/status/type
+// columns are `String`. Their allowed values live in one place per concept
+// (src/lib/roles.js, src/lib/taskRules.js, src/lib/domain.js) and are enforced
+// by Zod at the API boundary. On PostgreSQL these become real enums unchanged.
+
 generator client {
   provider = "prisma-client-js"
 }
@@ -8,61 +15,146 @@ datasource db {
 }
 
 model User {
-  id           String        @id @default(uuid())
+  id           String  @id @default(uuid())
   name         String
-  email        String        @unique
+  email        String  @unique
   password     String?
-  role         String        @default("Developer")
+  /// Technical job title ("Frontend Engineer"). NOT a permission — see ProjectMember.role.
+  role         String  @default("Developer")
   avatar       String
   bio          String?
-  organization String?       @default("University / Startup")
-  tasks        Task[]
-  commits      Commit[]
-  comments     TaskComment[]
-  messages     ChatMessage[]
-  memberships  ProjectMember[]
-  createdAt    DateTime      @default(now())
+  organization String? @default("University / Startup")
+
+  // Technical profile (maintained by the developer themselves)
+  specialization  String?
+  experienceYears Int     @default(0)
+  availability    Int     @default(100) // percent of capacity available for sprint planning
+  skills          UserSkill[]
+
+  tasks           Task[]
+  commits         Commit[]
+  comments        TaskComment[]
+  messages        ChatMessage[]
+  memberships     ProjectMember[]
+  createdProjects Project[]       @relation("ProjectCreator")
+  createdBranches Branch[]        @relation("BranchCreator")
+  fileLinks       TaskFileLink[]
+  reportedBlockers Blocker[]      @relation("BlockerReporter")
+  resolvedBlockers Blocker[]      @relation("BlockerResolver")
+  notifications   Notification[]  @relation("NotificationRecipient")
+  actedNotifications Notification[] @relation("NotificationActor")
+
+  createdAt DateTime @default(now())
+}
+
+/// A skill a developer has mastered, used by AI assignee matching and rebalancing.
+model UserSkill {
+  id     String @id @default(uuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name   String
+  /// 1 = familiar … 5 = expert
+  level  Int    @default(3)
+
+  createdAt DateTime @default(now())
+
+  @@unique([userId, name])
+  @@index([name])
 }
 
 model Project {
-  id          String        @id @default(uuid())
-  key         String        @unique
+  id          String    @id @default(uuid())
+  key         String    @unique
   title       String
   description String
   repoName    String
-  category    String        @default("Capstone Project")
+  category    String    @default("Capstone Project")
   startDate   DateTime?
   endDate     DateTime?
-  tasks       Task[]
-  commits     Commit[]
-  files       RepoFile[]
-  messages    ChatMessage[]
-  members     ProjectMember[]
-  createdAt   DateTime      @default(now())
-  updatedAt   DateTime      @updatedAt
+
+  createdById String?
+  createdBy   User?   @relation("ProjectCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  tasks         Task[]
+  commits       Commit[]
+  files         RepoFile[]
+  messages      ChatMessage[]
+  members       ProjectMember[]
+  sprints       Sprint[]
+  branches      Branch[]
+  fileLinks     TaskFileLink[]
+  blockers      Blocker[]
+  notifications Notification[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([createdById])
+}
+
+/// A time-boxed iteration. Only Owners/Admins may create or close one.
+model Sprint {
+  id        String    @id @default(uuid())
+  projectId String
+  project   Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  name      String
+  goal      String?
+  /// PLANNED | ACTIVE | COMPLETED
+  status    String    @default("PLANNED")
+  startDate DateTime?
+  endDate   DateTime?
+  completedAt DateTime?
+  order     Int       @default(0)
+  tasks     Task[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([projectId, name])
+  @@index([projectId, status])
 }
 
 model Task {
-  id          String        @id @default(uuid())
-  key         String        @unique
+  id          String    @id @default(uuid())
+  key         String    @unique
   title       String
   description String?
-  status      String        @default("TODO") // "TODO", "IN_PROGRESS", "REVIEW", "DONE"
-  priority    String        @default("MEDIUM") // "LOW", "MEDIUM", "HIGH", "URGENT"
-  type        String        @default("FEATURE") // "FEATURE", "BUG", "TASK", "DOCS"
-  storyPoints Int           @default(3)
+  /// TODO | IN_PROGRESS | REVIEW | DONE
+  status      String    @default("TODO")
+  /// LOW | MEDIUM | HIGH | URGENT
+  priority    String    @default("MEDIUM")
+  /// FEATURE | STORY | BUG | TASK | DOCS | EPIC
+  type        String    @default("FEATURE")
+  /// Fibonacci scale: 0,1,2,3,5,8,13,21
+  storyPoints Int       @default(3)
   startDate   DateTime?
   dueDate     DateTime?
-  order       Int           @default(0)
-  projectId   String
-  project     Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  assigneeId  String?
-  assignee    User?         @relation(fields: [assigneeId], references: [id], onDelete: SetNull)
-  subtasks    Subtask[]
-  commits     Commit[]
-  comments    TaskComment[]
-  createdAt   DateTime      @default(now())
-  updatedAt   DateTime      @updatedAt
+  order       Int       @default(0)
+
+  projectId String
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  /// null = still in the backlog
+  sprintId String?
+  sprint   Sprint? @relation(fields: [sprintId], references: [id], onDelete: SetNull)
+
+  assigneeId String?
+  assignee   User?   @relation(fields: [assigneeId], references: [id], onDelete: SetNull)
+
+  subtasks  Subtask[]
+  commits   Commit[]
+  comments  TaskComment[]
+  fileLinks TaskFileLink[]
+  blockers  Blocker[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([projectId, status])
+  @@index([projectId, sprintId])
+  @@index([assigneeId])
+  @@index([sprintId])
+  @@index([dueDate])
 }
 
 model Subtask {
@@ -72,22 +164,82 @@ model Subtask {
   taskId    String
   task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
   createdAt DateTime @default(now())
+
+  @@index([taskId])
+}
+
+/// A line of development. Every commit belongs to exactly one branch.
+model Branch {
+  id        String  @id @default(uuid())
+  projectId String
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  name      String
+
+  createdById String?
+  createdBy   User?   @relation("BranchCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  /// The branch this one forked from (null for the trunk).
+  baseBranchId String?
+  baseBranch   Branch?  @relation("BranchFork", fields: [baseBranchId], references: [id], onDelete: SetNull)
+  forks        Branch[] @relation("BranchFork")
+
+  /// The exact commit on baseBranch this branch was cut from — the DAG anchor.
+  forkPointId String?
+  forkPoint   Commit? @relation("BranchForkPoint", fields: [forkPointId], references: [id], onDelete: SetNull)
+
+  /// Protected branches (the trunk) may only be merged into by Owners/Admins.
+  isProtected Boolean @default(false)
+  /// ACTIVE | MERGED | ARCHIVED
+  status      String  @default("ACTIVE")
+  mergedAt    DateTime?
+
+  commits Commit[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([projectId, name])
+  @@index([projectId, status])
+  @@index([baseBranchId])
+  @@index([forkPointId])
 }
 
 model Commit {
-  id           String   @id @default(uuid())
-  hash         String   @unique
-  message      String
-  branch       String   @default("main")
-  authorId     String?
-  author       User?    @relation(fields: [authorId], references: [id], onDelete: SetNull)
-  projectId    String
-  project      Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  taskId       String?
-  task         Task?    @relation(fields: [taskId], references: [id], onDelete: SetNull)
-  filesChanged Int      @default(1)
+  id String @id @default(uuid())
+  /// Content-addressed digest (see src/lib/commitHash.js). Immutable once written.
+  hash    String @unique
+  message String
+
+  branchId String
+  branch   Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  /// Previous commit on this line of history. null only for a branch's first commit.
+  parentId String?
+  parent   Commit?  @relation("CommitHistory", fields: [parentId], references: [id], onDelete: SetNull)
+  children Commit[] @relation("CommitHistory")
+
+  /// Branches cut from this commit.
+  forkedBranches Branch[] @relation("BranchForkPoint")
+
+  authorId String?
+  author   User?   @relation(fields: [authorId], references: [id], onDelete: SetNull)
+
+  projectId String
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  taskId String?
+  task   Task?   @relation(fields: [taskId], references: [id], onDelete: SetNull)
+
+  filesChanged Int     @default(1)
   diffSummary  String?
-  createdAt    DateTime @default(now())
+
+  createdAt DateTime @default(now())
+
+  @@index([projectId, createdAt])
+  @@index([branchId, createdAt])
+  @@index([parentId])
+  @@index([taskId])
+  @@index([authorId])
 }
 
 model RepoFile {
@@ -101,6 +253,88 @@ model RepoFile {
   size           Int      @default(0)
   lastCommitHash String?
   updatedAt      DateTime @default(now())
+
+  @@unique([projectId, path])
+  @@index([projectId])
+}
+
+/// Spatial task-to-file coupling (the glowing cyan wires).
+/// Stores a repo-relative POSIX path, which may not exist as a RepoFile yet
+/// when the user has only connected a local workspace folder.
+model TaskFileLink {
+  id        String  @id @default(uuid())
+  projectId String
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  taskId    String
+  task      Task    @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  path      String
+
+  createdById String?
+  createdBy   User?   @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+
+  @@unique([taskId, path])
+  @@index([projectId])
+  @@index([projectId, path])
+}
+
+/// A developer-reported impediment. Notifies project admins in real time.
+model Blocker {
+  id        String  @id @default(uuid())
+  projectId String
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  taskId    String?
+  task      Task?   @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  reportedById String
+  reportedBy   User   @relation("BlockerReporter", fields: [reportedById], references: [id], onDelete: Cascade)
+
+  title       String
+  description String?
+  /// LOW | MEDIUM | HIGH | CRITICAL
+  severity    String  @default("MEDIUM")
+  /// OPEN | ACKNOWLEDGED | RESOLVED
+  status      String  @default("OPEN")
+
+  resolvedById String?
+  resolvedBy   User?     @relation("BlockerResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
+  resolvedAt   DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([projectId, status])
+  @@index([taskId])
+  @@index([reportedById])
+}
+
+model Notification {
+  id     String @id @default(uuid())
+  userId String
+  user   User   @relation("NotificationRecipient", fields: [userId], references: [id], onDelete: Cascade)
+
+  projectId String?
+  project   Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  /// BLOCKER_REPORTED | TASK_ASSIGNED | ROLE_CHANGED | MENTIONED | AI_SUGGESTION | SPRINT_CHANGED
+  type  String
+  title String
+  body  String?
+
+  /// The subject of the notification (task id, blocker id, …) — deliberately not a FK
+  /// so a notification survives the deletion of what it refers to.
+  entityId String?
+
+  actorId String?
+  actor   User?   @relation("NotificationActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, readAt])
+  @@index([userId, createdAt])
+  @@index([projectId])
 }
 
 model TaskComment {
@@ -111,6 +345,9 @@ model TaskComment {
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   createdAt DateTime @default(now())
+
+  @@index([taskId, createdAt])
+  @@index([userId])
 }
 
 model ChatMessage {
@@ -121,21 +358,29 @@ model ChatMessage {
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   createdAt DateTime @default(now())
+
+  @@index([projectId, createdAt])
+  @@index([userId])
 }
 
 model ProjectMember {
-  id          String    @id @default(uuid())
-  projectId   String
-  project     Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  userId      String?
-  user        User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
-  email       String
-  name        String?
-  role        String    @default("Developer")
-  status      String    @default("ACTIVE")
+  id        String  @id @default(uuid())
+  projectId String
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  userId    String?
+  user      User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+  email     String
+  name      String?
+  /// Permission role: OWNER | ADMIN | DEVELOPER | VIEWER (see src/lib/roles.js)
+  role      String  @default("DEVELOPER")
+  /// ACTIVE | INVITED
+  status    String  @default("ACTIVE")
   inviteToken String?
   invitedAt   DateTime  @default(now())
   joinedAt    DateTime?
 
   @@unique([projectId, email])
+  @@unique([projectId, userId])
+  @@index([userId, status])
+  @@index([projectId, status])
 }

@@ -4,9 +4,11 @@ import prisma from '../prisma.js';
 import { emailService } from '../services/emailService.js';
 import { asyncHandler, validate, badRequest, forbidden, notFound, conflict } from '../lib/http.js';
 import { publicUser, memberUserSelect } from '../lib/selects.js';
-import { ROLES, ROLE_LABELS, ROLE_RANK, normalizeRole, permissionsFor } from '../lib/roles.js';
+import { ROLES, ROLE_LABELS, ROLE_RANK, normalizeRole, roleLabel, permissionsFor } from '../lib/roles.js';
 import { requireProject, fromParam, requirePermission } from '../middleware/project.js';
 import { zNullableDate } from '../lib/taskRules.js';
+import { commitRelations, serializeCommits } from '../lib/serialize.js';
+import { DEFAULT_BRANCH } from '../lib/domain.js';
 
 const router = express.Router();
 
@@ -68,7 +70,7 @@ function formatMember(m, projectKey) {
     email: m.email,
     name: displayName,
     avatar,
-    role: m.role, // display label (legacy storage until Phase 2 migration)
+    role: roleLabel(m.role), // human-readable label for display
     projectRole: normalizeRole(m.role), // canonical OWNER | ADMIN | DEVELOPER | VIEWER
     title: m.user?.role || null, // technical title from the user's profile
     status: m.status,
@@ -181,13 +183,19 @@ router.get(
           include: {
             assignee: publicUser,
             subtasks: true,
-            commits: { select: { id: true, hash: true, message: true, branch: true, createdAt: true } },
+            commits: {
+              select: { id: true, hash: true, message: true, createdAt: true, branch: { select: { name: true } } }
+            },
             _count: { select: { comments: true } }
           },
           orderBy: { order: 'asc' }
         },
         commits: {
-          include: { author: publicUser, task: { select: { id: true, key: true, title: true, status: true } } },
+          include: {
+            author: publicUser,
+            task: { select: { id: true, key: true, title: true, status: true } },
+            ...commitRelations
+          },
           orderBy: { createdAt: 'desc' },
           take: 10
         },
@@ -206,6 +214,8 @@ router.get(
 
     res.json({
       ...project,
+      commits: serializeCommits(project.commits),
+      tasks: tasks.map((t) => ({ ...t, commits: serializeCommits(t.commits) })),
       myRole: req.membership.role,
       metrics: {
         totalTasks: tasks.length,
@@ -245,7 +255,8 @@ router.post(
           category: category || 'Software Engineering',
           repoName: cleanRepoName,
           startDate: startDate || null,
-          endDate: endDate || null
+          endDate: endDate || null,
+          createdById: req.user.id
         }
       });
 
@@ -279,6 +290,10 @@ router.post(
         ]
       });
 
+      await tx.branch.create({
+        data: { projectId: created.id, name: DEFAULT_BRANCH, isProtected: true, createdById: req.user.id }
+      });
+
       // The authenticated creator is always the Owner (client-supplied creatorEmail is ignored).
       await tx.projectMember.create({
         data: {
@@ -286,7 +301,7 @@ router.post(
           userId: req.user.id,
           email: req.user.email,
           name: req.user.name,
-          role: ROLE_LABELS.OWNER,
+          role: ROLES.OWNER,
           status: 'ACTIVE',
           joinedAt: new Date()
         }
@@ -309,7 +324,7 @@ router.post(
           userId: user?.id ?? null,
           email: m.email,
           name: m.name || user?.name || m.email.split('@')[0],
-          role: ROLE_LABELS[role],
+          role,
           status: user ? 'ACTIVE' : 'INVITED',
           inviteToken,
           joinedAt: user ? new Date() : null
@@ -551,7 +566,7 @@ router.post(
         userId: user?.id ?? null,
         email: cleanEmail,
         name: name || user?.name || cleanEmail.split('@')[0],
-        role: ROLE_LABELS[role],
+        role,
         status: user ? 'ACTIVE' : 'INVITED',
         inviteToken,
         joinedAt: user ? new Date() : null
@@ -587,7 +602,7 @@ router.patch(
 
     const updated = await prisma.projectMember.update({
       where: { id: target.id },
-      data: { role: ROLE_LABELS[nextRole] },
+      data: { role: nextRole },
       include: { user: { select: memberUserSelect } }
     });
 

@@ -19,8 +19,9 @@ RUN npm install
 
 COPY server/ ./
 RUN npx prisma generate
-RUN npx prisma db push
-RUN node prisma/seed.js
+RUN chmod +x docker-entrypoint.sh
+# Schema and seed are NOT baked into the image: the database lives on a volume
+# that would hide them. The entrypoint migrates at startup instead.
 
 # Copy built frontend assets
 COPY --from=client-builder /app/client/dist /app/client/dist
@@ -31,4 +32,5 @@ ENV DATABASE_URL="file:./dev.db"
 
 EXPOSE 5000
 
+ENTRYPOINT ["./docker-entrypoint.sh"]
 CMD ["node", "src/index.js"]

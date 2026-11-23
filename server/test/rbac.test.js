@@ -50,7 +50,8 @@ async function api(method, url, { token, body, headers = {} } = {}) {
 before(async () => {
   // Fresh throwaway DB: remove our own test file, then create the schema.
   for (const f of ['test.db', 'test.db-journal']) fs.rmSync(path.join(serverRoot, 'prisma', f), { force: true });
-  execSync('npx prisma db push --skip-generate', {
+  // migrate deploy (not db push) so every run also exercises the real migrations.
+  execSync('npx prisma migrate deploy', {
     cwd: serverRoot,
     env: { ...process.env },
     stdio: 'pipe'
@@ -92,7 +93,9 @@ before(async () => {
   ids.project = project.id;
   ids.other = other.id;
 
-  const roles = { owner: 'Owner', admin: 'Lead', dev: 'Developer', dev2: 'Developer', viewer: 'QA' };
+  // Canonical values are what the database stores post-Phase-2; the legacy
+  // spellings here prove normalizeRole() still covers older rows.
+  const roles = { owner: 'OWNER', admin: 'Lead', dev: 'DEVELOPER', dev2: 'Developer', viewer: 'QA' };
   for (const [k, role] of Object.entries(roles)) {
     await prisma.projectMember.create({
       data: { projectId: project.id, userId: users[k].id, email: users[k].email, name: k, role, status: 'ACTIVE' }

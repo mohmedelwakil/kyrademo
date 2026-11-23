@@ -3,6 +3,7 @@ import { z } from 'zod';
 import prisma from '../prisma.js';
 import { asyncHandler, validate, forbidden, notFound } from '../lib/http.js';
 import { publicUser } from '../lib/selects.js';
+import { commitRelations, serializeTask, serializeTasks } from '../lib/serialize.js';
 import { can } from '../lib/roles.js';
 import {
   zStatus,
@@ -28,7 +29,9 @@ const router = express.Router();
 const taskInclude = {
   assignee: publicUser,
   subtasks: { orderBy: { createdAt: 'asc' } },
-  commits: { select: { id: true, hash: true, message: true, branch: true, createdAt: true, author: publicUser } },
+  commits: {
+    select: { id: true, hash: true, message: true, createdAt: true, author: publicUser, ...commitRelations }
+  },
   _count: { select: { comments: true } }
 };
 
@@ -121,7 +124,7 @@ router.get(
       orderBy: [{ order: 'asc' }, { createdAt: 'desc' }],
       include: taskInclude
     });
-    res.json(tasks);
+    res.json(serializeTasks(tasks));
   })
 );
 
@@ -136,12 +139,12 @@ router.get(
         project: { select: { id: true, key: true, title: true } },
         assignee: publicUser,
         subtasks: { orderBy: { createdAt: 'asc' } },
-        commits: { include: { author: publicUser }, orderBy: { createdAt: 'desc' } },
+        commits: { include: { author: publicUser, ...commitRelations }, orderBy: { createdAt: 'desc' } },
         comments: { include: { user: publicUser }, orderBy: { createdAt: 'asc' } }
       }
     });
     if (!task) throw notFound('Task not found');
-    res.json(task);
+    res.json(serializeTask(task));
   })
 );
 
@@ -178,8 +181,9 @@ router.post(
       });
     });
 
-    emit(req, 'task:created', task);
-    res.status(201).json(task);
+    const payload = serializeTask(task);
+    emit(req, 'task:created', payload);
+    res.status(201).json(payload);
   })
 );
 
@@ -215,8 +219,8 @@ router.put(
       include: taskInclude
     });
 
-    emit(req, 'task:updated', updated);
-    res.json(updated);
+    emit(req, 'task:updated', serializeTask(updated));
+    res.json(serializeTask(updated));
   })
 );
 
@@ -236,8 +240,8 @@ router.put(
       include: taskInclude
     });
 
-    emit(req, 'task:status_changed', { taskId: updated.id, status, task: updated });
-    res.json(updated);
+    emit(req, 'task:status_changed', { taskId: updated.id, status, task: serializeTask(updated) });
+    res.json(serializeTask(updated));
   })
 );
 

@@ -16,3 +16,7 @@ test.db-journal
 .agents/
 graphify-out/
 skills-lock.json
+
+test-domain.db
+test-domain.db-journal
+migtest.db
