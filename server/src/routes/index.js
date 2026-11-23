@@ -14,6 +14,9 @@ import repoRouter from './repo.js';
 import chatRouter from './chat.js';
 import aiRouter from './ai.js';
 import usersRouter from './users.js';
+import blockersRouter from './blockers.js';
+import sprintsRouter from './sprints.js';
+import notificationsRouter from './notifications.js';
 
 const router = Router();
 
@@ -28,5 +31,8 @@ router.use('/repo', repoRouter);
 router.use('/chat', chatRouter);
 router.use('/ai', aiRouter);
 router.use('/users', usersRouter);
+router.use('/blockers', blockersRouter);
+router.use('/sprints', sprintsRouter);
+router.use('/notifications', notificationsRouter);
 
 export default router;

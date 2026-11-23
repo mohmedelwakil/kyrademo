@@ -9,9 +9,10 @@ import {
 } from '../services/aiService.js';
 import * as aiTaskService from '../services/aiTaskService.js';
 import * as aiChatService from '../services/aiChatService.js';
+import * as aiMergeService from '../services/aiMergeService.js';
 import { config } from '../config/index.js';
 import { asyncHandler, validate, badRequest } from '../lib/http.js';
-import { requireProject, requirePermission, fromBody } from '../middleware/project.js';
+import { requireProject, requirePermission, fromBody, fromBranch } from '../middleware/project.js';
 import { zType, zPriority } from '../lib/taskRules.js';
 
 const router = express.Router();
@@ -154,6 +155,18 @@ router.post(
     const { apiKey } = getAiConfig(req);
     const suggestion = await suggestCommitMessage({ ...req.body, apiKey });
     res.json({ suggestion });
+  })
+);
+
+// Propose a combined version of one conflicting file. A preview only: the admin
+// reviews it in the merge dialog, and merging re-checks it.
+router.post(
+  '/merge-proposal/:branchId',
+  validate(z.object({ path: z.string().min(1).max(1024) })),
+  requireProject(fromBranch('branchId')),
+  requirePermission('branch:merge-main'),
+  asyncHandler(async (req, res) => {
+    res.json(await aiMergeService.propose(req.branch.id, req.body.path, getAiConfig(req)));
   })
 );
 

@@ -14,6 +14,7 @@ import {
   Zap,
   FileText,
   Link2,
+  OctagonAlert,
   Maximize2,
 } from 'lucide-react';
 import TiltCard from '../common/TiltCard';
@@ -31,7 +32,8 @@ const CARD_CONTENT = (
   openCommitModalWithTask,
   setSelectedTask,
   linkedFilesCount,
-  isConnecting
+  isConnecting,
+  blockerCount
 ) => {
   const TypeIcon = currentType.Icon;
 
@@ -76,6 +78,13 @@ const CARD_CONTENT = (
         <p className="text-[11px] text-slate-600 dark:text-zinc-400 line-clamp-2 mb-2.5 leading-snug">
           {task.description}
         </p>
+      )}
+
+      {blockerCount > 0 && (
+        <div className="mb-2 mr-1.5 inline-flex items-center gap-1 rounded-lg border border-slate-500/40 bg-slate-900/10 dark:bg-white/10 px-2 py-0.5 text-[10px] font-bold text-slate-900 dark:text-zinc-100">
+          <OctagonAlert className="h-3 w-3 shrink-0" aria-hidden="true" />
+          <span>Blocked{blockerCount > 1 ? ` ×${blockerCount}` : ''}</span>
+        </div>
       )}
 
       {/* Linked Files Multi-Coupling Pill */}
@@ -236,6 +245,7 @@ function TaskCard({
   settleKey = 0,
   isConnecting = false,
   linkedFilesCount = 0,
+  blockerCount = 0,
   isWireDragging = false,
   onToggleConnectionMode,
   onStartWireDrag,
@@ -306,7 +316,8 @@ function TaskCard({
     openCommitModalWithTask,
     setSelectedTask,
     linkedFilesCount,
-    isConnecting
+    isConnecting,
+    blockerCount
   );
 
   // Translucent frosted cavity placeholder while card is lifted in DragOverlay

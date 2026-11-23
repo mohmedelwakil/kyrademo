@@ -58,12 +58,15 @@ const NAV_GROUPS = [
 
 export default function Sidebar({ isMobileOpen, onCloseMobile }) {
   const { activeProject, projects, projectMembers } = useWorkspace();
-  const { tasks, commits } = useBoard();
+  const { tasks, commits, sprints } = useBoard();
+  // Progress of the active sprint when there is one, else of the whole project.
+  const activeSprint = sprints.find((s) => s.status === 'ACTIVE');
+  const scoped = activeSprint ? tasks.filter((t) => t.sprintId === activeSprint.id) : tasks;
   const { activeTab } = useProjectUI();
   const { setActiveTab, setIsAiGeneratorOpen } = useProjectActions();
 
-  const doneCount       = tasks.filter((t) => t.status === 'DONE').length;
-  const progressPercent = tasks.length > 0 ? Math.round((doneCount / tasks.length) * 100) : 0;
+  const doneCount       = scoped.filter((t) => t.status === 'DONE').length;
+  const progressPercent = scoped.length > 0 ? Math.round((doneCount / scoped.length) * 100) : 0;
 
   const badges = {
     projects: projects?.length,
@@ -113,7 +116,7 @@ export default function Sidebar({ isMobileOpen, onCloseMobile }) {
           {/* Sprint progress bar */}
           <div className="mt-3">
             <div className="flex items-center justify-between text-[11px] mb-1.5">
-              <span className="text-slate-600 dark:text-zinc-400 font-medium">Sprint</span>
+              <span className="text-slate-600 dark:text-zinc-400 font-medium truncate">{activeSprint ? activeSprint.name : 'Project'}</span>
               <span className="font-bold text-slate-800 dark:text-zinc-200 font-mono">{progressPercent}%</span>
             </div>
             <div className="glass-track h-1.5 w-full rounded-full overflow-hidden">
@@ -123,7 +126,7 @@ export default function Sidebar({ isMobileOpen, onCloseMobile }) {
               />
             </div>
             <div className="flex items-center justify-between text-[10px] text-slate-600 dark:text-zinc-400 mt-1.5 font-medium">
-              <span>{doneCount}/{tasks.length} done</span>
+              <span>{doneCount}/{scoped.length} done</span>
               <span>{commits.length} commits</span>
             </div>
           </div>

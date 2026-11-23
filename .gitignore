@@ -26,3 +26,5 @@ perf.db
 seedtest.db
 test-branching.db
 test-branching.db-journal
+test-hitl.db
+test-hitl.db-journal

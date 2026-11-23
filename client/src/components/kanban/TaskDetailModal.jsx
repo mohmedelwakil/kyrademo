@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import ModalPresence from '../common/ModalPresence';
+import TaskBlockers from './TaskBlockers';
 import {
   X,
   CheckSquare,
@@ -546,6 +547,8 @@ export default function TaskDetailModal() {
               </div>
             )}
           </div>
+
+          {task && <TaskBlockers task={task} />}
 
           {/* Activity & Comments Stream */}
           <div className="app-card-subtle p-4">

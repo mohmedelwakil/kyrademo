@@ -5,6 +5,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Plus } from 'lucide-react';
 import SortableTaskCard from './SortableTaskCard';
 
+const NO_BLOCKERS = {};
+
 function KanbanColumn({
   col,
   tasks,
@@ -15,6 +17,7 @@ function KanbanColumn({
   settleEffect,
   connectingTaskId = null,
   taskFileLinks = {},
+  openBlockers = NO_BLOCKERS,
   isWireDragging = false,
   onToggleConnectionMode,
   onStartWireDrag,
@@ -130,6 +133,7 @@ function KanbanColumn({
                 settleKey={settleEffect?.taskId === task.id ? settleEffect.key : 0}
                 isConnecting={connectingTaskId === task.id}
                 linkedFilesCount={(taskFileLinks[task.id] || []).length}
+                blockerCount={openBlockers[task.id] || 0}
                 isWireDragging={isWireDragging}
                 onToggleConnectionMode={onToggleConnectionMode}
                 onStartWireDrag={onStartWireDrag}

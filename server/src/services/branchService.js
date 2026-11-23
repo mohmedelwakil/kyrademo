@@ -12,14 +12,15 @@
  */
 import prisma from '../prisma.js';
 import * as repoFiles from '../repositories/repoFileRepository.js';
-import { ADMIN_ROLES } from '../lib/roles.js';
 import { badRequest, conflict } from '../lib/http.js';
 import { basename } from '../lib/paths.js';
 import { generateCommitHash } from '../lib/commitHash.js';
 import { commitRelations, serializeBranch, serializeCommit } from '../lib/serialize.js';
 import { publicUser } from '../lib/selects.js';
 import { realtime } from '../realtime/bus.js';
+import { notify, projectAdmins } from './notificationService.js';
 import { DEFAULT_BRANCH } from '../lib/domain.js';
+import { checkSyntax } from '../lib/syntaxCheck.js';
 import { advanceTask, canProgress, publishAdvanced } from './taskService.js';
 
 const branchSelect = {
@@ -169,6 +170,14 @@ async function moveLinkedTasks(actor, branchId, status, tx = prisma) {
   return moved;
 }
 
+/** One conflicting file of a pending merge (null when that path is not in conflict). */
+export async function conflictFor(branchId, path) {
+  const branch = await loadMergeable(branchId);
+  const trunk = await ensureTrunk(prisma, branch.projectId);
+  const { conflicts } = await planMerge(branch, trunk);
+  return { branch, trunk, conflict: conflicts.find((c) => c.path === path) ?? null };
+}
+
 async function loadMergeable(branchId) {
   const branch = await prisma.branch.findUnique({
     where: { id: branchId },
@@ -192,24 +201,17 @@ export async function requestMerge(actor, branchId) {
 
   const moved = await moveLinkedTasks(actor, branch.id, 'REVIEW');
 
-  const admins = await prisma.projectMember.findMany({
-    where: { projectId: branch.projectId, status: 'ACTIVE', role: { in: [...ADMIN_ROLES] }, userId: { not: null } },
-    select: { userId: true }
-  });
-  const recipients = admins.map((m) => m.userId).filter((id) => id !== actor.user.id);
-  const notice = {
-    type: 'MERGE_REQUESTED',
-    title: `Merge requested: ${branch.name}`,
-    body: `${actor.user.name} asked to merge '${branch.name}' into ${DEFAULT_BRANCH}.`,
-    entityId: branch.id,
-    projectId: branch.projectId
-  };
-  if (recipients.length) {
-    await prisma.notification.createMany({
-      data: recipients.map((userId) => ({ ...notice, userId, actorId: actor.user.id }))
-    });
-    realtime().toUsers(recipients, 'notification', notice);
-  }
+  await notify(
+    await projectAdmins(branch.projectId),
+    {
+      type: 'MERGE_REQUESTED',
+      title: `Merge requested: ${branch.name}`,
+      body: `${actor.user.name} asked to merge '${branch.name}' into ${DEFAULT_BRANCH}.`,
+      entityId: branch.id,
+      projectId: branch.projectId
+    },
+    actor.user.id
+  );
 
   publishAdvanced(branch.projectId, moved);
   return publishBranch(branch.id, 'branch:updated');
@@ -264,16 +266,19 @@ async function planMerge(branch, trunk) {
 /**
  * Merge a branch into the trunk (Owners/Admins).
  *
- * @param {Record<string, 'branch'|'main'>} resolutions which side wins for each
- *   conflicting path. Any conflict without a decision stops the merge with a
- *   409 listing both versions; nothing is written until every one is decided.
+ * @param {Record<string, 'branch'|'main'|{ content: string }>} resolutions for each
+ *   conflicting path: which side wins, or a reviewed combined version (e.g. an
+ *   AI proposal a human accepted or edited). Any conflict without a decision
+ *   stops the merge with a 409 listing both versions; nothing is written until
+ *   every one is decided. Combined JS/JSON versions must parse.
  */
 export async function merge(actor, branchId, { resolutions = {} } = {}) {
   const branch = await loadMergeable(branchId);
   const trunk = await ensureTrunk(prisma, branch.projectId);
   const { changes, conflicts } = await planMerge(branch, trunk);
 
-  const unresolved = conflicts.filter((c) => resolutions[c.path] !== 'branch' && resolutions[c.path] !== 'main');
+  const decided = (r) => r === 'branch' || r === 'main' || typeof r?.content === 'string';
+  const unresolved = conflicts.filter((c) => !decided(resolutions[c.path]));
   if (unresolved.length) {
     throw conflict(
       `${unresolved.length} file(s) changed on both '${branch.name}' and ${trunk.name}. Choose which version to keep.`,
@@ -281,7 +286,15 @@ export async function merge(actor, branchId, { resolutions = {} } = {}) {
     );
   }
   const keepMain = new Set(conflicts.filter((c) => resolutions[c.path] === 'main').map((c) => c.path));
-  const applied = [...changes.values()].filter((f) => !keepMain.has(f.path));
+  const combined = new Map();
+  for (const c of conflicts) {
+    const content = resolutions[c.path]?.content;
+    if (typeof content !== 'string') continue;
+    const syntax = checkSyntax(c.path, content);
+    if (!syntax.ok) throw badRequest(`The combined version of ${c.path} does not parse: ${syntax.error}`);
+    combined.set(c.path, { path: c.path, action: 'UPDATED', size: Buffer.byteLength(content), content });
+  }
+  const applied = [...changes.values()].filter((f) => !keepMain.has(f.path)).map((f) => combined.get(f.path) ?? f);
 
   const result = await prisma.$transaction(
     async (tx) => {
@@ -361,6 +374,7 @@ export async function merge(actor, branchId, { resolutions = {} } = {}) {
     branch: updatedBranch,
     filesApplied: applied.length,
     keptMainVersion: [...keepMain],
+    combinedVersion: [...combined.keys()],
     tasksCompleted: result.moved.map((t) => t.key)
   };
 }

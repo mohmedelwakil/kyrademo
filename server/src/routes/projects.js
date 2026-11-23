@@ -8,6 +8,7 @@ import * as projects from '../controllers/projectController.js';
 import { normalizeRole } from '../lib/roles.js';
 import { zNullableDate } from '../lib/taskRules.js';
 import { requireProject, requirePermission, fromParam } from '../middleware/project.js';
+import * as rebalance from '../services/rebalanceService.js';
 
 const router = express.Router();
 
@@ -105,6 +106,22 @@ router.post(
   member,
   requirePermission('members:manage'),
   asyncHandler(projects.resendInvite)
+);
+
+// Workload rebalancing: a suggestion first, then only the moves an admin kept.
+const rebalanceSchema = z.object({
+  moves: z
+    .array(z.object({ taskId: z.string().min(1), fromUserId: z.string().min(1).nullable(), toUserId: z.string().min(1) }))
+    .min(1)
+    .max(50)
+});
+router.get('/:id/rebalance', member, requirePermission('task:assign'), asyncHandler(async (req, res) => res.json(await rebalance.suggest(req.projectId))));
+router.post(
+  '/:id/rebalance',
+  member,
+  requirePermission('task:assign'),
+  validate(rebalanceSchema),
+  asyncHandler(async (req, res) => res.json(await rebalance.apply(req.actor, req.projectId, req.body.moves)))
 );
 
 export default router;

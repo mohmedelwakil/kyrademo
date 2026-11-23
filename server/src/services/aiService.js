@@ -1,4 +1,6 @@
 import dotenv from 'dotenv';
+import { redact } from '../lib/redact.js';
+import { HttpError } from '../lib/http.js';
 dotenv.config();
 
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY || '';
@@ -268,10 +270,11 @@ You assist developers, students, and product leads with:
 4. Estimating story points and setting realistic deadlines.
 Be encouraging, concise, technically sound, and format responses with clean markdown and bullet points.`;
 
-  const promptText = `Project: ${projectName || 'Current Project'}
+  // Redacted: messages and task titles can carry pasted credentials.
+  const promptText = redact(`Project: ${projectName || 'Current Project'}
 Current Task: ${currentTask ? currentTask.title + ' (' + currentTask.key + ')' : 'General inquiry'}
 User: ${activeUser?.name || 'Developer'} (${activeUser?.role || 'Team Member'})
-User Message: ${message}`;
+User Message: ${message}`);
 
   let errorMsg = null;
 
@@ -368,7 +371,7 @@ export async function breakDownFeatureWithAi({
   ollamaModel = 'llama3.2'
 }) {
   const prompt = `You are Kyra AI. Break down the following software feature into 3 to 5 realistic, granular development tasks.
-Feature: "${featureDescription}"
+Feature: "${redact(featureDescription)}"
 Return ONLY valid JSON matching this exact format:
 {
   "tasks": [
@@ -578,4 +581,53 @@ function generateHeuristicTasks(featureDescription) {
       ]
     }
   ];
+}
+
+/**
+ * One completion from the configured provider, for features that need a real
+ * model or nothing (no canned fallback). The prompt is redacted here.
+ *
+ * @returns {Promise<string>} the reply text
+ * @throws {HttpError} 503 when no provider answered
+ */
+export async function callModel({ system, prompt, provider = 'ollama', apiKey = '', geminiModel = 'gemini-2.5-flash', ollamaUrl, ollamaModel }) {
+  const text = redact(prompt);
+  if (provider === 'gemini' || (apiKey?.trim() && provider !== 'ollama')) {
+    const key = apiKey?.trim() || process.env.GEMINI_API_KEY || '';
+    if (key) {
+      try {
+        const model = await resolveWorkingGeminiModel(key, geminiModel);
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+          body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: `${system}\n\n${text}` }] }] }),
+          signal: AbortSignal.timeout(60000)
+        });
+        const reply = res.ok ? (await res.json()).candidates?.[0]?.content?.parts?.[0]?.text : null;
+        if (reply) return reply;
+      } catch (err) {
+        console.warn('Gemini call failed:', err.message);
+      }
+    }
+  }
+  if (provider === 'ollama' || (!apiKey && ollamaUrl)) {
+    try {
+      const base = (ollamaUrl || process.env.OLLAMA_BASE_URL || 'http://localhost:11434').replace(/\/+$/, '');
+      const res = await fetch(`${base}/api/chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: ollamaModel || process.env.OLLAMA_MODEL || 'llama3.2',
+          messages: [{ role: 'system', content: system }, { role: 'user', content: text }],
+          stream: false
+        }),
+        signal: AbortSignal.timeout(60000)
+      });
+      const reply = res.ok ? (await res.json()).message?.content : null;
+      if (reply) return reply;
+    } catch (err) {
+      console.warn('Ollama call failed:', err.message);
+    }
+  }
+  throw new HttpError(503, 'No AI engine answered. Check the AI provider in Settings.');
 }

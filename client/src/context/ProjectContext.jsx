@@ -21,6 +21,10 @@ const EMPTY_PERMISSIONS = Object.freeze({ projectId: null, role: null, permissio
  */
 const WorkspaceContext = createContext(null);
 const BoardContext = createContext(null);
+
+/** Replace the item with the same id, or append it. */
+export const upsertById = (list, item) =>
+  list.some((x) => x.id === item.id) ? list.map((x) => (x.id === item.id ? item : x)) : [...list, item];
 const UIContext = createContext(null);
 const ActionsContext = createContext(null);
 
@@ -62,6 +66,8 @@ export function ProjectProvider({ children }) {
   const [connectedWorkspace, setConnectedWorkspace] = useState(null);
   // Branches of the Control Tree, from the server (fork point, base, status).
   const [branches, setBranches] = useState([]);
+  const [sprints, setSprints] = useState([]);
+  const [blockers, setBlockers] = useState([]);
 
   const projectId = activeProject?.id ?? null;
 
@@ -92,17 +98,21 @@ export function ProjectProvider({ children }) {
     if (!projectId) return;
     try {
       setLoadingTasks(true);
-      const [tasksData, commitsData, filesData, membersData, branchesData] = await Promise.all([
+      const [tasksData, commitsData, filesData, membersData, branchesData, sprintsData, blockersData] = await Promise.all([
         api.getTasks({ projectId }),
         api.getCommits({ projectId }),
         api.getRepoFiles(projectId),
         api.getProjectMembers(projectId),
-        api.getBranches(projectId)
+        api.getBranches(projectId),
+        api.getSprints(projectId),
+        api.getBlockers(projectId)
       ]);
 
       setTasks(tasksData);
       setCommits(commitsData);
       setBranches(branchesData);
+      setSprints(sprintsData);
+      setBlockers(blockersData);
 
       // Merge server repo files with any local workspace overlay if present
       let mergedFiles = filesData || [];
@@ -318,6 +328,31 @@ export function ProjectProvider({ children }) {
       );
     };
 
+    const handleSprint = (sprint, meta) => {
+      noteEvent(meta);
+      if (sprint.projectId === projectId) setSprints((prev) => upsertById(prev, sprint));
+    };
+    const handleSprintDeleted = ({ id }, meta) => {
+      noteEvent(meta);
+      setSprints((prev) => prev.filter((s) => s.id !== id));
+    };
+    const handleSprintMoved = ({ taskIds, sprintId }, meta) => {
+      noteEvent(meta);
+      const moved = new Set(taskIds);
+      setTasks((prev) => prev.map((t) => (moved.has(t.id) ? { ...t, sprintId } : t)));
+    };
+    const handleBlocker = (blocker, meta) => {
+      noteEvent(meta);
+      if (blocker.projectId === projectId) setBlockers((prev) => upsertById(prev, blocker));
+    };
+    const realtimeExtras = {
+      'sprint:upserted': handleSprint,
+      'sprint:deleted': handleSprintDeleted,
+      'tasks:sprint_moved': handleSprintMoved,
+      'blocker:upserted': handleBlocker
+    };
+    for (const [event, fn] of Object.entries(realtimeExtras)) socket.on(event, fn);
+
     socket.on('task:created', handleTaskCreated);
     socket.on('task:updated', handleTaskUpdated);
     socket.on('task:status_changed', handleTaskStatusChanged);
@@ -330,6 +365,7 @@ export function ProjectProvider({ children }) {
     socket.on('branch:updated', handleBranch);
 
     return () => {
+      for (const [event, fn] of Object.entries(realtimeExtras)) socket.off(event, fn);
       socket.off('branch:created', handleBranch);
       socket.off('branch:updated', handleBranch);
       socket.off('task:created', handleTaskCreated);
@@ -559,8 +595,8 @@ export function ProjectProvider({ children }) {
   // Board filters live here rather than in the UI slice: the board is their only
   // reader, and keeping them in UI made every modal toggle re-render the board.
   const board = useMemo(
-    () => ({ tasks, loadingTasks, commits, repoFiles, taskFileLinks, branches, filters }),
-    [tasks, loadingTasks, commits, repoFiles, taskFileLinks, branches, filters]
+    () => ({ tasks, loadingTasks, commits, repoFiles, taskFileLinks, branches, sprints, blockers, filters }),
+    [tasks, loadingTasks, commits, repoFiles, taskFileLinks, branches, sprints, blockers, filters]
   );
 
   const ui = useMemo(
@@ -586,6 +622,8 @@ export function ProjectProvider({ children }) {
       setTasks,
       setRepoFiles,
       setProjectMembers,
+      setSprints,
+      setBlockers,
       setActiveTab,
       setFilters,
       setSelectedTask,

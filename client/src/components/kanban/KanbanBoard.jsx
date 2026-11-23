@@ -103,7 +103,13 @@ const WATER_DROP_ANIMATION = {
 const TILT_SPRING_CONFIG = { stiffness: 280, damping: 22, mass: 0.55 };
 
 export default function KanbanBoard() {
-  const { tasks, repoFiles, taskFileLinks, filters } = useBoard();
+  const { tasks, repoFiles, taskFileLinks, filters, blockers } = useBoard();
+  // taskId -> open blocker count, for the card badge.
+  const openBlockers = useMemo(() => {
+    const counts = {};
+    for (const b of blockers) if (b.taskId && b.status !== 'RESOLVED') counts[b.taskId] = (counts[b.taskId] || 0) + 1;
+    return counts;
+  }, [blockers]);
   const { users, connectedWorkspace } = useWorkspace();
   const {
     setTasks,
@@ -688,6 +694,7 @@ export default function KanbanBoard() {
                     settleEffect={settleEffect}
                     connectingTaskId={connectingTaskId}
                     taskFileLinks={taskFileLinks}
+                    openBlockers={openBlockers}
                     isWireDragging={Boolean(wireDrag)}
                     onToggleConnectionMode={handleToggleConnectionMode}
                     onStartWireDrag={handleStartWireDrag}

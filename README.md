@@ -148,6 +148,14 @@ The entire application will be live at **`http://localhost:5000`**.
 - Conversational project assistant and 1-click feature task decomposer.
 - Compatible with personal Gemini API keys configured directly in the app Settings UI.
 
+### 7. Human-in-the-loop AI & team flow
+- **AI suggests, people decide.** Task breakdowns, workload rebalancing and merge proposals are previews; nothing is written until an admin approves exactly what they reviewed.
+- **Secret redaction.** Every prompt passes through `server/src/lib/redact.js` before it reaches Gemini or Ollama (API keys, tokens, private keys, passwords in assignments and connection strings). Files that look like they hold secrets are never sent for a merge proposal.
+- **AI merge proposals.** In the merge review, "Ask AI to combine" proposes a merged file, which is editable and syntax-checked (JavaScript/JSX and JSON). Merging re-checks it on the server.
+- **Workload rebalancer.** Suggests moving *unstarted* work from the most to the least loaded contributor, preferring people whose skills match the task. Admins untick what they disagree with, and moves that went stale meanwhile are skipped.
+- **Sprints.** Planned → active → completed, one active sprint at a time; unfinished work carries over to a planned sprint or back to the backlog.
+- **Blockers & notifications.** Anyone contributing can flag a blocker on a task; admins and the assignee are notified, and the card shows "Blocked". Notifications are stored, so the navbar bell keeps them across reloads.
+
 ---
 
 ## 📡 API Endpoints Reference
@@ -179,6 +187,13 @@ Project-scoped endpoints additionally require an **active membership** in that p
 | `GET`/`POST` | `/api/chat/:projectId` | Viewer |
 | `POST` | `/api/ai/breakdown` | Developer (preview only, never writes) |
 | `POST` | `/api/ai/breakdown/approve` | Admin (persists the human-reviewed tasks) |
+| `POST` | `/api/ai/merge-proposal/:branchId` | Admin (preview only; refuses files containing secrets) |
+| `GET`/`POST` | `/api/projects/:id/rebalance` | Admin (suggestion / apply the kept moves) |
+| `GET` | `/api/sprints?projectId=…` | Viewer |
+| `POST`/`PATCH`/`DELETE` | `/api/sprints[/:id]` · `/:id/start` · `/:id/complete` | Admin |
+| `GET` | `/api/blockers?projectId=…` | Viewer |
+| `POST` | `/api/blockers` · `/api/blockers/:id/resolve` | Developer (resolve: reporter, assignee or Admin) |
+| `GET`/`POST` | `/api/notifications` · `/api/notifications/read` | authenticated (your own only) |
 
 ### 🗃️ Data model
 

@@ -59,6 +59,7 @@ const updateSchema = z
     startDate: zNullableDate,
     dueDate: zNullableDate,
     assigneeId: z.string().min(1).nullable(),
+    sprintId: z.string().min(1).nullable(),
     order: z.coerce.number().int().min(0).max(1_000_000)
   })
   .partial();

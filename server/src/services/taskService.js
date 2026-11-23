@@ -12,6 +12,7 @@ import { can } from '../lib/roles.js';
 import { forbidden, badRequest, notFound } from '../lib/http.js';
 import { serializeTask, serializeTasks } from '../lib/serialize.js';
 import { realtime } from '../realtime/bus.js';
+import { notify } from './notificationService.js';
 import { snapStoryPoints } from '../lib/taskRules.js';
 import { sanitizeRepoPath } from '../lib/paths.js';
 
@@ -77,13 +78,13 @@ export async function create(actor, projectId, input) {
   const payload = serializeTask(task);
   realtime().toProject(projectId, 'task:created', payload);
   if (task.assigneeId && task.assigneeId !== actor.user.id) {
-    realtime().toUser(task.assigneeId, 'notification', {
+    await notify([task.assigneeId], {
       type: 'TASK_ASSIGNED',
       title: `You were assigned ${task.key}`,
       body: task.title,
       entityId: task.id,
       projectId
-    });
+    }, actor.user.id);
   }
   return payload;
 }
@@ -114,6 +115,11 @@ export async function update(actor, task, changes) {
     await assertAssignable(task.projectId, changes.assigneeId);
   }
   if ('storyPoints' in changes) changes.storyPoints = snapStoryPoints(changes.storyPoints);
+  if (changes.sprintId) {
+    const sprint = await prisma.sprint.findFirst({ where: { id: changes.sprintId, projectId: task.projectId }, select: { status: true } });
+    if (!sprint) throw badRequest('Sprint is not part of this project');
+    if (sprint.status === 'COMPLETED') throw badRequest('Tasks cannot be added to a completed sprint');
+  }
 
   const updated = await tasks.update(task.id, changes, prisma);
   const payload = serializeTask(updated);
@@ -128,13 +134,13 @@ export async function update(actor, task, changes) {
   });
 
   if ('assigneeId' in changes && updated.assigneeId && updated.assigneeId !== actor.user.id) {
-    realtime().toUser(updated.assigneeId, 'notification', {
+    await notify([updated.assigneeId], {
       type: 'TASK_ASSIGNED',
       title: `You were assigned ${updated.key}`,
       body: updated.title,
       entityId: updated.id,
       projectId: task.projectId
-    });
+    }, actor.user.id);
   }
   return payload;
 }

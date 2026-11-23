@@ -24,7 +24,9 @@ const createSchema = z.object({
 
 const mergeSchema = z.object({
   // path -> which version wins for a file changed on both sides
-  resolutions: z.record(z.string().max(1024), z.enum(['branch', 'main'])).default({})
+  resolutions: z
+    .record(z.string().max(1024), z.union([z.enum(['branch', 'main']), z.object({ content: z.string().max(1_000_000) })]))
+    .default({})
 });
 
 router.post(

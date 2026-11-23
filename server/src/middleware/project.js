@@ -81,6 +81,18 @@ export const fromBranch = (param = 'id') => async (req) => {
   return { projectId: branch.projectId, branch };
 };
 
+export const fromBlocker = (param = 'id') => async (req) => {
+  const blocker = await prisma.blocker.findUnique({ where: { id: req.params[param] } });
+  if (!blocker) throw notFound('Blocker not found');
+  return { projectId: blocker.projectId, blocker };
+};
+
+export const fromSprint = (param = 'id') => async (req) => {
+  const sprint = await prisma.sprint.findUnique({ where: { id: req.params[param] } });
+  if (!sprint) throw notFound('Sprint not found');
+  return { projectId: sprint.projectId, sprint };
+};
+
 /**
  * Require the authenticated user to be an ACTIVE member of the resolved project.
  * Returns 404 (not 403) for non-members so project existence is not disclosed.
@@ -95,10 +107,9 @@ export const requireProject = (resolver) => async (req, res, next) => {
     req.membership = membership;
     // What services receive instead of the Express request.
     req.actor = { user: req.user, membership };
-    if (resolved.task) req.task = resolved.task;
-    if (resolved.commit) req.commit = resolved.commit;
-    if (resolved.branch) req.branch = resolved.branch;
-    if (resolved.subtask) req.subtask = resolved.subtask;
+    // The resolved resource (req.task, req.branch, req.blocker, …) for the handler.
+    const { projectId: _ignored, ...resources } = resolved;
+    Object.assign(req, resources);
     next();
   } catch (err) {
     next(err);

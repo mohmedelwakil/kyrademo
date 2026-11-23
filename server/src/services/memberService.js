@@ -12,6 +12,7 @@ import { emailService } from './emailService.js';
 import { ROLES, ROLE_LABELS, ROLE_RANK, normalizeRole, roleLabel, permissionsFor } from '../lib/roles.js';
 import { badRequest, forbidden, notFound, conflict } from '../lib/http.js';
 import { realtime } from '../realtime/bus.js';
+import { notify } from './notificationService.js';
 
 export function formatMember(m, projectKey) {
   const displayName = m.user?.name || m.name || m.email.split('@')[0];
@@ -122,12 +123,12 @@ export async function add(actor, projectId, { email, userId, name, role = ROLES.
   const formatted = formatMember(created, project.key);
   realtime().toProject(projectId, 'member:added', formatted);
   if (user) {
-    realtime().toUser(user.id, 'notification', {
+    await notify([user.id], {
       type: 'ROLE_CHANGED',
       title: `You were added to ${project.title}`,
       body: `Role: ${ROLE_LABELS[role]}`,
       projectId
-    });
+    }, actor.user.id);
   }
   return formatted;
 }
@@ -141,12 +142,12 @@ export async function changeRole(actor, projectId, memberId, nextRole) {
 
   realtime().toProject(projectId, 'member:role_changed', formatted);
   if (updated.userId) {
-    realtime().toUser(updated.userId, 'notification', {
+    await notify([updated.userId], {
       type: 'ROLE_CHANGED',
       title: 'Your project role changed',
       body: `You are now ${ROLE_LABELS[nextRole]}`,
       projectId
-    });
+    }, actor.user.id);
   }
   return formatted;
 }

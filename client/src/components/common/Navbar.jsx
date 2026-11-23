@@ -19,6 +19,7 @@ import { useWorkspace, useProjectUI, useProjectActions } from '../../context/Pro
 import { Can } from '../../features/auth/Can';
 import { useAuth } from '../../context/AuthContext';
 import ThemeSwitcher from './ThemeSwitcher';
+import NotificationBell from './NotificationBell';
 import FileMenuDropdown from './FileMenuDropdown';
 import { useOpenedOnce } from '../../hooks/useOpenedOnce';
 
@@ -153,6 +154,8 @@ export default function Navbar({ onToggleMobileMenu, isMobileMenuOpen, onOpenNew
 
             {/* 3-Theme Glass Switcher */}
             <ThemeSwitcher />
+
+            <NotificationBell />
 
             {/* AI Decompose */}
             <button

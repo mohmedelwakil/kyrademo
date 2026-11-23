@@ -244,6 +244,34 @@ export const api = {
     });
   },
 
+  // Proposed combined version of one conflicting file. Preview only.
+  aiMergeProposal: (branchId, path) => request(`/ai/merge-proposal/${branchId}`, {
+    method: 'POST',
+    headers: api.getAiHeaders(),
+    body: JSON.stringify({ path })
+  }),
+
+  // ── Notifications (the caller's own) ──────────────────────────────────────
+  getNotifications: () => request('/notifications'),
+  markNotificationsRead: (ids) => request('/notifications/read', { method: 'POST', body: JSON.stringify(ids ? { ids } : {}) }),
+
+  // ── Blockers ──────────────────────────────────────────────────────────────
+  getBlockers: (projectId) => request(`/blockers?projectId=${encodeURIComponent(projectId)}`),
+  reportBlocker: (data) => request('/blockers', { method: 'POST', body: JSON.stringify(data) }),
+  resolveBlocker: (id) => request(`/blockers/${id}/resolve`, { method: 'POST' }),
+
+  // ── Sprints ───────────────────────────────────────────────────────────────
+  getSprints: (projectId) => request(`/sprints?projectId=${encodeURIComponent(projectId)}`),
+  createSprint: (data) => request('/sprints', { method: 'POST', body: JSON.stringify(data) }),
+  updateSprint: (id, data) => request(`/sprints/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  startSprint: (id) => request(`/sprints/${id}/start`, { method: 'POST' }),
+  completeSprint: (id, carryOverTo = null) => request(`/sprints/${id}/complete`, { method: 'POST', body: JSON.stringify({ carryOverTo }) }),
+  deleteSprint: (id) => request(`/sprints/${id}`, { method: 'DELETE' }),
+
+  // ── Workload rebalancing: suggestion, then only the kept moves ────────────
+  getRebalance: (projectId) => request(`/projects/${projectId}/rebalance`),
+  applyRebalance: (projectId, moves) => request(`/projects/${projectId}/rebalance`, { method: 'POST', body: JSON.stringify({ moves }) }),
+
   // ── Users ─────────────────────────────────────────────────────────────────
   getUsers: () => request('/users'),
 };

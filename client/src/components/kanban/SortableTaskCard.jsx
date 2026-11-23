@@ -57,6 +57,7 @@ function SortableTaskCard({
   settleKey = 0,
   isConnecting = false,
   linkedFilesCount = 0,
+  blockerCount = 0,
   isWireDragging = false,
   onToggleConnectionMode,
   onStartWireDrag,
@@ -99,6 +100,7 @@ function SortableTaskCard({
           settleKey={settleKey}
           isConnecting={isConnecting}
           linkedFilesCount={linkedFilesCount}
+          blockerCount={blockerCount}
           isWireDragging={isWireDragging}
           onToggleConnectionMode={onToggleConnectionMode}
           onStartWireDrag={onStartWireDrag}

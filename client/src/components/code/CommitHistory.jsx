@@ -559,6 +559,7 @@ export default function CommitHistory() {
 
       {mergeReview && (
         <MergeReviewModal
+          branchId={mergeReview.branch.id}
           branchName={mergeReview.branch.name}
           conflicts={mergeReview.conflicts}
           busy={busyBranchId === mergeReview.branch.id}

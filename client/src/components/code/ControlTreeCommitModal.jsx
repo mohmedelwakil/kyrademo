@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import ModalPresence from '../common/ModalPresence';
 import { motion } from 'framer-motion';
 import {
@@ -58,7 +59,7 @@ export default function ControlTreeCommitModal({
     ]);
   }, [isOpen, initialBranch, repoFiles]);
 
-  if (!isOpen) return <ModalPresence open={false} />;
+  if (!isOpen) return createPortal(<ModalPresence open={false} />, document.body);
 
   const handleAddFileRow = () => {
     setFiles((prev) => [
@@ -114,7 +115,8 @@ export default function ControlTreeCommitModal({
     }
   };
 
-  return (
+  // Portalled: the glass panel around the view (backdrop-filter) would otherwise trap position: fixed.
+  return createPortal(
     <ModalPresence open>
     <div
       onClick={(e) => {
@@ -296,6 +298,7 @@ export default function ControlTreeCommitModal({
         </form>
       </motion.div>
     </div>
-    </ModalPresence>
+    </ModalPresence>,
+    document.body
   );
 }

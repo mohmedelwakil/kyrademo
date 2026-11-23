@@ -13,6 +13,7 @@ import { snapStoryPoints } from '../lib/taskRules.js';
 import { badRequest } from '../lib/http.js';
 import { serializeTasks } from '../lib/serialize.js';
 import { realtime } from '../realtime/bus.js';
+import { notify } from './notificationService.js';
 
 export async function preview(projectId, featureDescription, aiConfig) {
   const project = await projectRepo.findSummary(projectId);
@@ -75,13 +76,13 @@ export async function approve(actor, projectId, { tasks, defaultAssigneeId }) {
   realtime().toProject(projectId, 'tasks:bulk_created', payload);
   for (const task of created) {
     if (task.assigneeId && task.assigneeId !== actor.user.id) {
-      realtime().toUser(task.assigneeId, 'notification', {
+      await notify([task.assigneeId], {
         type: 'TASK_ASSIGNED',
         title: `You were assigned ${task.key}`,
         body: task.title,
         entityId: task.id,
         projectId
-      });
+      }, actor.user.id);
     }
   }
   return { tasks: payload, autoCreated: true };
