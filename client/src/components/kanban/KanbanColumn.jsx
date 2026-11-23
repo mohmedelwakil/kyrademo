@@ -1,11 +1,11 @@
-import React from 'react';
+import React, { memo } from 'react';
 import { useDroppable } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Plus } from 'lucide-react';
 import SortableTaskCard from './SortableTaskCard';
 
-export default function KanbanColumn({
+function KanbanColumn({
   col,
   tasks,
   totalPoints,
@@ -19,7 +19,6 @@ export default function KanbanColumn({
   onToggleConnectionMode,
   onStartWireDrag,
   onHoverTask,
-  onColumnScroll,
   onStatusChange,
   onCreateTask,
 }) {
@@ -103,7 +102,6 @@ export default function KanbanColumn({
       <motion.div
         ref={setNodeRef}
         layoutScroll
-        onScroll={() => onColumnScroll?.()}
         className="relative z-10 flex-1 p-3 overflow-y-auto min-h-[300px]"
       >
         <SortableContext items={taskIds} strategy={verticalListSortingStrategy}>
@@ -144,3 +142,6 @@ export default function KanbanColumn({
     </motion.div>
   );
 }
+
+// Memoised: a change in one column (or a modal opening) leaves the others alone.
+export default memo(KanbanColumn);

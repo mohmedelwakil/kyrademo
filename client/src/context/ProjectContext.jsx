@@ -1,11 +1,28 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { api } from '../api';
 import { socket, joinProjectRoom } from '../socket';
 import { useAuth } from './AuthContext';
 
 const EMPTY_PERMISSIONS = Object.freeze({ projectId: null, role: null, permissions: [], loading: true });
 
-const ProjectContext = createContext(null);
+/*
+ * Project state is split by how often it changes, so a component re-renders only
+ * when the slice it reads changes:
+ *
+ *   WorkspaceContext  projects, active project, people, permissions — rarely
+ *   BoardContext      tasks, commits, files, links, board filters — often (every drag)
+ *   UIContext         active tab, open modals, selected task
+ *   ActionsContext    setters and callbacks — stable for the life of a project
+ *
+ * Before the split, a single context object was rebuilt on every render, so
+ * opening the Copilot drawer re-rendered ~390 components, every task card
+ * included. useProject() still returns everything for code that has not moved
+ * to the narrow hooks; it re-renders as often as before, never more.
+ */
+const WorkspaceContext = createContext(null);
+const BoardContext = createContext(null);
+const UIContext = createContext(null);
+const ActionsContext = createContext(null);
 
 export function ProjectProvider({ children }) {
   const [projects, setProjects] = useState([]);
@@ -23,7 +40,7 @@ export function ProjectProvider({ children }) {
   const [commits, setCommits] = useState([]);
   const [repoFiles, setRepoFiles] = useState([]);
 
-  const [activeTab, setActiveTab] = useState('kanban'); // 'kanban', 'backlog', 'repo', 'commits', 'chat', 'analytics'
+  const [activeTab, setActiveTab] = useState('kanban');
   const [filters, setFilters] = useState({
     search: '',
     priority: 'ALL',
@@ -42,23 +59,19 @@ export function ProjectProvider({ children }) {
   const [isMembersModalOpen, setIsMembersModalOpen] = useState(false);
   const [isNewProjectModalOpen, setIsNewProjectModalOpen] = useState(false);
 
-  // Connected local directory/file workspace, multi-file task couplings, and Git Control Tree branches
+  // Connected local workspace and Control Tree branch metadata (branches move to the server in Phase 5).
   const [connectedWorkspace, setConnectedWorkspace] = useState(null);
-  const [taskFileLinks, setTaskFileLinks] = useState({});
   const [controlTreeBranches, setControlTreeBranches] = useState([]);
   const [commitFileMetaMap, setCommitFileMetaMap] = useState({});
 
+  const projectId = activeProject?.id ?? null;
+
   // Fetch initial users and projects
-  const loadInitialData = async () => {
+  const loadInitialData = useCallback(async () => {
     try {
       setLoadingProjects(true);
-      const [usersData, projectsData] = await Promise.all([
-        api.getUsers(),
-        api.getProjects()
-      ]);
-
+      const [usersData, projectsData] = await Promise.all([api.getUsers(), api.getProjects()]);
       setUsers(usersData);
-
       setProjects(projectsData);
       if (projectsData.length > 0) {
         setActiveProject(projectsData[0]);
@@ -68,22 +81,23 @@ export function ProjectProvider({ children }) {
     } finally {
       setLoadingProjects(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     loadInitialData();
-  }, []);
+  }, [loadInitialData]);
 
-  // Fetch project tasks, commits, and files whenever activeProject changes
+  // Depends on the project id, not the project object: editing the project's
+  // title used to hand us a new object and trigger a full refetch of the board.
   const refreshProjectData = useCallback(async () => {
-    if (!activeProject) return;
+    if (!projectId) return;
     try {
       setLoadingTasks(true);
       const [tasksData, commitsData, filesData, membersData] = await Promise.all([
-        api.getTasks({ projectId: activeProject.id }),
-        api.getCommits({ projectId: activeProject.id }),
-        api.getRepoFiles(activeProject.id),
-        api.getProjectMembers(activeProject.id)
+        api.getTasks({ projectId }),
+        api.getCommits({ projectId }),
+        api.getRepoFiles(projectId),
+        api.getProjectMembers(projectId)
       ]);
 
       setTasks(tasksData);
@@ -92,15 +106,13 @@ export function ProjectProvider({ children }) {
       // Merge server repo files with any local workspace overlay if present
       let mergedFiles = filesData || [];
       try {
-        const savedLocal = localStorage.getItem(`kyra_local_files_${activeProject.id}`);
+        const savedLocal = localStorage.getItem(`kyra_local_files_${projectId}`);
         if (savedLocal) {
           const parsedLocal = JSON.parse(savedLocal);
           if (Array.isArray(parsedLocal) && parsedLocal.length > 0) {
             const byPath = new Map(mergedFiles.map((f) => [f.path, f]));
             parsedLocal.forEach((lf) => {
-              if (!byPath.has(lf.path)) {
-                byPath.set(lf.path, lf);
-              }
+              if (!byPath.has(lf.path)) byPath.set(lf.path, lf);
             });
             mergedFiles = Array.from(byPath.values()).sort((a, b) => a.path.localeCompare(b.path));
           }
@@ -114,20 +126,19 @@ export function ProjectProvider({ children }) {
     } finally {
       setLoadingTasks(false);
     }
-  }, [activeProject]);
+  }, [projectId]);
 
-  const refreshMembers = async () => {
-    if (!activeProject) return;
+  const refreshMembers = useCallback(async () => {
+    if (!projectId) return;
     try {
       setLoadingMembers(true);
-      const data = await api.getProjectMembers(activeProject.id);
-      setProjectMembers(data);
+      setProjectMembers(await api.getProjectMembers(projectId));
     } catch (err) {
       console.error('Failed to refresh project members:', err);
     } finally {
       setLoadingMembers(false);
     }
-  };
+  }, [projectId]);
 
   // Latest refresh fn without re-subscribing socket handlers on every change.
   const refreshRef = useRef(refreshProjectData);
@@ -151,19 +162,18 @@ export function ProjectProvider({ children }) {
 
   // Role & permission list for the active project (server is the source of truth).
   const refreshPermissions = useCallback(async () => {
-    if (!activeProject?.id) return;
-    const pid = activeProject.id;
+    if (!projectId) return;
     try {
-      const data = await api.getProjectPermissions(pid);
+      const data = await api.getProjectPermissions(projectId);
       setProjectPermissions({ ...data, loading: false });
     } catch {
-      setProjectPermissions({ projectId: pid, role: null, permissions: [], loading: false });
+      setProjectPermissions({ projectId, role: null, permissions: [], loading: false });
     }
-  }, [activeProject?.id]);
+  }, [projectId]);
 
   useEffect(() => {
-    if (!activeProject?.id) return undefined;
-    const pid = activeProject.id;
+    if (!projectId) return undefined;
+    const pid = projectId;
     setProjectPermissions({ ...EMPTY_PERMISSIONS, projectId: pid });
     refreshProjectData();
     refreshPermissions();
@@ -193,7 +203,7 @@ export function ProjectProvider({ children }) {
       socket.off('connect', onReconnect);
       socket.emit('leave:project', pid);
     };
-  }, [activeProject?.id, refreshProjectData, refreshPermissions]);
+  }, [projectId, refreshProjectData, refreshPermissions]);
 
   // Membership / role changes pushed by the server
   useEffect(() => {
@@ -208,7 +218,7 @@ export function ProjectProvider({ children }) {
       setProjectMembers((prev) => prev.filter((m) => m.id !== memberId));
       if (userId && userId === activeUser?.id) {
         // We were removed: drop the project locally.
-        setProjects((prev) => prev.filter((p) => p.id !== activeProject?.id));
+        setProjects((prev) => prev.filter((p) => p.id !== projectId));
         setActiveProject(null);
       }
     };
@@ -220,13 +230,13 @@ export function ProjectProvider({ children }) {
       socket.off('member:added', onMemberAdded);
       socket.off('member:removed', onMemberRemoved);
     };
-  }, [activeUser?.id, activeProject?.id, refreshPermissions]);
+  }, [activeUser?.id, projectId, refreshPermissions]);
 
   // Real-time socket event listeners
   useEffect(() => {
     const handleTaskCreated = (newTask, meta) => {
       noteEvent(meta);
-      if (newTask.projectId === activeProject?.id) {
+      if (newTask.projectId === projectId) {
         setTasks((prev) => (prev.some((t) => t.id === newTask.id) ? prev : [newTask, ...prev]));
       }
     };
@@ -294,7 +304,7 @@ export function ProjectProvider({ children }) {
 
     const handleCommitCreated = (newCommit, meta) => {
       noteEvent(meta);
-      if (newCommit.projectId === activeProject?.id) {
+      if (newCommit.projectId === projectId) {
         setCommits((prev) => (prev.some((c) => c.id === newCommit.id) ? prev : [newCommit, ...prev]));
       }
     };
@@ -319,44 +329,71 @@ export function ProjectProvider({ children }) {
       socket.off('commit:created', handleCommitCreated);
     };
     // Handlers update state functionally, so they do not close over the
-    // selected task or the refresh callback. Keeping those out of the
-    // dependency list stops every listener being torn down and re-attached each
-    // time the user opens a card — which previously dropped events mid-swap.
-  }, [activeProject?.id, noteEvent]);
+    // selected task or the refresh callback; listeners stay attached while the
+    // user opens cards instead of being torn down and re-added.
+  }, [projectId, noteEvent]);
 
-  const openCommitModalWithTask = (task) => {
+  const openCommitModalWithTask = useCallback((task) => {
     setCommitInitialTask(task);
     setIsCommitModalOpen(true);
-  };
+  }, []);
 
-  // Load persisted workspace metadata, task-to-file connections & branches when project switches
+  // Load persisted workspace metadata & branches when project switches
   useEffect(() => {
-    if (!activeProject?.id) return;
-    const pid = activeProject.id;
+    if (!projectId) return;
     try {
-      const ws = localStorage.getItem(`kyra_connected_workspace_${pid}`);
+      const ws = localStorage.getItem(`kyra_connected_workspace_${projectId}`);
       setConnectedWorkspace(ws ? JSON.parse(ws) : null);
 
-      const links = localStorage.getItem(`kyra_task_file_links_${pid}`);
-      setTaskFileLinks(links ? JSON.parse(links) : {});
-
-      const branches = localStorage.getItem(`kyra_branches_${pid}`);
+      const branches = localStorage.getItem(`kyra_branches_${projectId}`);
       setControlTreeBranches(branches ? JSON.parse(branches) : []);
 
-      const commitMeta = localStorage.getItem(`kyra_commit_details_${pid}`);
+      const commitMeta = localStorage.getItem(`kyra_commit_details_${projectId}`);
       setCommitFileMetaMap(commitMeta ? JSON.parse(commitMeta) : {});
     } catch {
       setConnectedWorkspace(null);
-      setTaskFileLinks({});
       setControlTreeBranches([]);
       setCommitFileMetaMap({});
     }
-  }, [activeProject?.id]);
+  }, [projectId]);
+
+  // One-time upload of task-file links this browser stored before they were
+  // shared through the server. Links the server refuses (not your task, bad
+  // path) are dropped — only this browser ever saw them. Network failures are
+  // kept so the next load retries rather than losing them.
+  useEffect(() => {
+    if (!projectId) return;
+    const key = `kyra_task_file_links_${projectId}`;
+    let legacy = null;
+    try {
+      legacy = JSON.parse(localStorage.getItem(key) || 'null');
+    } catch { /* corrupt entry: treat as absent */ }
+    if (!legacy || typeof legacy !== 'object') return;
+    localStorage.removeItem(key);
+
+    const pairs = Object.entries(legacy).flatMap(([taskId, paths]) =>
+      (Array.isArray(paths) ? paths : []).map((path) => [taskId, path])
+    );
+    Promise.allSettled(pairs.map(([taskId, path]) => api.linkTaskFile(taskId, path))).then((results) => {
+      const retry = {};
+      results.forEach((r, i) => {
+        if (r.status === 'rejected' && !(r.reason?.status >= 400 && r.reason?.status < 500)) {
+          const [taskId, path] = pairs[i];
+          (retry[taskId] ||= []).push(path);
+        }
+      });
+      if (Object.keys(retry).length) {
+        try {
+          localStorage.setItem(key, JSON.stringify(retry));
+        } catch { /* empty */ }
+      }
+    });
+  }, [projectId]);
 
   // Connect local directory or selected local files via Top Navbar File Menu
   const connectLocalWorkspaceFiles = useCallback(async ({ workspaceName, source = 'local-folder', files = [], replace = false }) => {
-    if (!activeProject?.id || files.length === 0) return;
-    const pid = activeProject.id;
+    if (!projectId || files.length === 0) return;
+    const pid = projectId;
 
     const normalized = files.map((f, idx) => ({
       id: `local-${pid}-${Date.now()}-${idx}-${f.path}`,
@@ -375,13 +412,13 @@ export function ProjectProvider({ children }) {
       normalized.forEach((item) => map.set(item.path, item));
       const merged = Array.from(map.values()).sort((a, b) => a.path.localeCompare(b.path));
       try {
-        // Store compact metadata + small text snapshots cleanly
+        // Store compact metadata + small text snapshots
         const compact = merged.slice(0, 220).map((f) => ({
           ...f,
           content: typeof f.content === 'string' ? f.content.slice(0, 12000) : '',
         }));
         localStorage.setItem(`kyra_local_files_${pid}`, JSON.stringify(compact));
-      } catch { /* quota fallback cleanly ignored */ }
+      } catch { /* quota exceeded: the server copy below still lands */ }
       return merged;
     });
 
@@ -396,7 +433,7 @@ export function ProjectProvider({ children }) {
       localStorage.setItem(`kyra_connected_workspace_${pid}`, JSON.stringify(wsInfo));
     } catch { /* empty */ }
 
-    // Sync to backend seamlessly with fallback to /file if older backend instance lacks /import
+    // Sync to backend, falling back to per-file saves if /import is unavailable
     try {
       await api.importRepoWorkspace(pid, {
         replace,
@@ -412,65 +449,55 @@ export function ProjectProvider({ children }) {
       for (const f of normalized.slice(0, 35)) {
         try {
           await api.saveRepoFile(pid, { path: f.path, content: f.content, isDirectory: f.isDirectory });
-        } catch { /* continue cleanly */ }
+        } catch { /* continue with the next file */ }
       }
     }
-  }, [activeProject?.id]);
+  }, [projectId]);
 
-  // Multi-file Task Coupling helpers
-  const persistTaskLinks = useCallback((pid, nextLinks) => {
-    try {
-      localStorage.setItem(`kyra_task_file_links_${pid}`, JSON.stringify(nextLinks));
-    } catch { /* empty */ }
+  // ── Task ↔ file coupling ──────────────────────────────────────────────────
+  // Links live on each task (task.fileLinks) and travel with the board payload
+  // and its realtime deltas. This map is the shape the board components expect.
+  const taskFileLinks = useMemo(() => {
+    const map = {};
+    for (const t of tasks) {
+      if (t.fileLinks?.length) map[t.id] = t.fileLinks.map((l) => l.path);
+    }
+    return map;
+  }, [tasks]);
+
+  // Optimistic: the wire appears immediately; the server's task:updated echo
+  // then sets the authoritative list, and a refusal reloads the board.
+  const setTaskLinks = useCallback((taskId, update) => {
+    setTasks((prev) =>
+      prev.map((t) => (t.id === taskId ? { ...t, fileLinks: update(t.fileLinks || []) } : t))
+    );
   }, []);
 
   const connectTaskToFile = useCallback((taskId, filePath) => {
-    if (!activeProject?.id || !taskId || !filePath) return;
-    setTaskFileLinks((prev) => {
-      const existing = prev[taskId] || [];
-      if (existing.includes(filePath)) return prev;
-      const next = { ...prev, [taskId]: [...existing, filePath] };
-      persistTaskLinks(activeProject.id, next);
-      return next;
-    });
-  }, [activeProject?.id, persistTaskLinks]);
+    if (!projectId || !taskId || !filePath) return;
+    setTaskLinks(taskId, (links) => (links.some((l) => l.path === filePath) ? links : [...links, { id: `pending-${filePath}`, path: filePath }]));
+    api.linkTaskFile(taskId, filePath).catch(() => refreshRef.current());
+  }, [projectId, setTaskLinks]);
 
   const disconnectTaskFromFile = useCallback((taskId, filePath) => {
-    if (!activeProject?.id || !taskId || !filePath) return;
-    setTaskFileLinks((prev) => {
-      const existing = prev[taskId] || [];
-      const filtered = existing.filter((p) => p !== filePath);
-      const next = { ...prev };
-      if (filtered.length > 0) {
-        next[taskId] = filtered;
-      } else {
-        delete next[taskId];
-      }
-      persistTaskLinks(activeProject.id, next);
-      return next;
-    });
-  }, [activeProject?.id, persistTaskLinks]);
+    if (!projectId || !taskId || !filePath) return;
+    setTaskLinks(taskId, (links) => links.filter((l) => l.path !== filePath));
+    api.unlinkTaskFile(taskId, filePath).catch(() => refreshRef.current());
+  }, [projectId, setTaskLinks]);
+
+  const tasksRef = useRef(tasks);
+  tasksRef.current = tasks;
 
   const toggleTaskFileLink = useCallback((taskId, filePath) => {
-    if (!activeProject?.id || !taskId || !filePath) return;
-    setTaskFileLinks((prev) => {
-      const existing = prev[taskId] || [];
-      const has = existing.includes(filePath);
-      const updatedList = has ? existing.filter((p) => p !== filePath) : [...existing, filePath];
-      const next = { ...prev };
-      if (updatedList.length > 0) {
-        next[taskId] = updatedList;
-      } else {
-        delete next[taskId];
-      }
-      persistTaskLinks(activeProject.id, next);
-      return next;
-    });
-  }, [activeProject?.id, persistTaskLinks]);
+    const task = tasksRef.current.find((t) => t.id === taskId);
+    const linked = task?.fileLinks?.some((l) => l.path === filePath);
+    if (linked) disconnectTaskFromFile(taskId, filePath);
+    else connectTaskToFile(taskId, filePath);
+  }, [connectTaskToFile, disconnectTaskFromFile]);
 
-  // Control Tree Branches & Commit File Metadata helpers
+  // Control Tree Branches & Commit File Metadata helpers (move to the server in Phase 5)
   const createControlBranch = useCallback(({ name, fromCommitHash, fromCommitId }) => {
-    if (!activeProject?.id || !name?.trim()) return null;
+    if (!projectId || !name?.trim()) return null;
     const cleanName = name.trim().replace(/\s+/g, '-');
     const created = {
       id: `branch-${Date.now()}`,
@@ -483,90 +510,136 @@ export function ProjectProvider({ children }) {
       if (prev.some((b) => b.name.toLowerCase() === cleanName.toLowerCase())) return prev;
       const next = [...prev, created];
       try {
-        localStorage.setItem(`kyra_branches_${activeProject.id}`, JSON.stringify(next));
+        localStorage.setItem(`kyra_branches_${projectId}`, JSON.stringify(next));
       } catch { /* empty */ }
       return next;
     });
     return created;
-  }, [activeProject?.id]);
+  }, [projectId]);
 
   const recordCommitFileDetails = useCallback((commitHash, detailedFiles) => {
-    if (!activeProject?.id || !commitHash || !Array.isArray(detailedFiles)) return;
+    if (!projectId || !commitHash || !Array.isArray(detailedFiles)) return;
     setCommitFileMetaMap((prev) => {
       const next = { ...prev, [commitHash]: detailedFiles };
       try {
-        localStorage.setItem(`kyra_commit_details_${activeProject.id}`, JSON.stringify(next));
+        localStorage.setItem(`kyra_commit_details_${projectId}`, JSON.stringify(next));
       } catch { /* empty */ }
       return next;
     });
-  }, [activeProject?.id]);
+  }, [projectId]);
 
-  const value = {
-    projects,
-    setProjects,
-    activeProject,
-    setActiveProject,
-    loadingProjects,
-    users,
-    setUsers,
-    activeUser,
-    projectPermissions,
-    refreshPermissions,
-    tasks,
-    setTasks,
-    loadingTasks,
-    commits,
-    repoFiles,
-    setRepoFiles,
-    connectedWorkspace,
-    connectLocalWorkspaceFiles,
-    taskFileLinks,
-    connectTaskToFile,
-    disconnectTaskFromFile,
-    toggleTaskFileLink,
-    controlTreeBranches,
-    createControlBranch,
-    commitFileMetaMap,
-    recordCommitFileDetails,
-    activeTab,
-    setActiveTab,
-    filters,
-    setFilters,
-    selectedTask,
-    setSelectedTask,
-    isCreateTaskModalOpen,
-    setIsCreateTaskModalOpen,
-    isAiGeneratorOpen,
-    setIsAiGeneratorOpen,
-    isAiCopilotOpen,
-    setIsAiCopilotOpen,
-    isCommitModalOpen,
-    setIsCommitModalOpen,
-    commitInitialTask,
-    openCommitModalWithTask,
-    projectMembers,
-    setProjectMembers,
-    loadingMembers,
-    isMembersModalOpen,
-    setIsMembersModalOpen,
-    isNewProjectModalOpen,
-    setIsNewProjectModalOpen,
-    refreshMembers,
-    refreshProjectData,
-    loadInitialData
-  };
+  // ── Context values (memoised so unchanged slices keep their identity) ─────
+  const workspace = useMemo(
+    () => ({
+      projects,
+      activeProject,
+      loadingProjects,
+      users,
+      activeUser,
+      projectPermissions,
+      projectMembers,
+      loadingMembers,
+      connectedWorkspace
+    }),
+    [projects, activeProject, loadingProjects, users, activeUser, projectPermissions, projectMembers, loadingMembers, connectedWorkspace]
+  );
+
+  // Board filters live here rather than in the UI slice: the board is their only
+  // reader, and keeping them in UI made every modal toggle re-render the board.
+  const board = useMemo(
+    () => ({ tasks, loadingTasks, commits, repoFiles, taskFileLinks, controlTreeBranches, commitFileMetaMap, filters }),
+    [tasks, loadingTasks, commits, repoFiles, taskFileLinks, controlTreeBranches, commitFileMetaMap, filters]
+  );
+
+  const ui = useMemo(
+    () => ({
+      activeTab,
+      selectedTask,
+      isCreateTaskModalOpen,
+      isAiGeneratorOpen,
+      isAiCopilotOpen,
+      isCommitModalOpen,
+      commitInitialTask,
+      isMembersModalOpen,
+      isNewProjectModalOpen
+    }),
+    [activeTab, selectedTask, isCreateTaskModalOpen, isAiGeneratorOpen, isAiCopilotOpen, isCommitModalOpen, commitInitialTask, isMembersModalOpen, isNewProjectModalOpen]
+  );
+
+  const actions = useMemo(
+    () => ({
+      setProjects,
+      setActiveProject,
+      setUsers,
+      setTasks,
+      setRepoFiles,
+      setProjectMembers,
+      setActiveTab,
+      setFilters,
+      setSelectedTask,
+      setIsCreateTaskModalOpen,
+      setIsAiGeneratorOpen,
+      setIsAiCopilotOpen,
+      setIsCommitModalOpen,
+      setIsMembersModalOpen,
+      setIsNewProjectModalOpen,
+      openCommitModalWithTask,
+      refreshPermissions,
+      refreshMembers,
+      refreshProjectData,
+      loadInitialData,
+      connectLocalWorkspaceFiles,
+      connectTaskToFile,
+      disconnectTaskFromFile,
+      toggleTaskFileLink,
+      createControlBranch,
+      recordCommitFileDetails
+    }),
+    [
+      openCommitModalWithTask,
+      refreshPermissions,
+      refreshMembers,
+      refreshProjectData,
+      loadInitialData,
+      connectLocalWorkspaceFiles,
+      connectTaskToFile,
+      disconnectTaskFromFile,
+      toggleTaskFileLink,
+      createControlBranch,
+      recordCommitFileDetails
+    ]
+  );
 
   return (
-    <ProjectContext.Provider value={value}>
-      {children}
-    </ProjectContext.Provider>
+    <ActionsContext.Provider value={actions}>
+      <WorkspaceContext.Provider value={workspace}>
+        <BoardContext.Provider value={board}>
+          <UIContext.Provider value={ui}>{children}</UIContext.Provider>
+        </BoardContext.Provider>
+      </WorkspaceContext.Provider>
+    </ActionsContext.Provider>
   );
 }
 
+function useRequired(context, name) {
+  const value = useContext(context);
+  if (!value) throw new Error(`${name} must be used within a ProjectProvider`);
+  return value;
+}
+
+/** Projects, active project, people and permissions. Changes rarely. */
+export const useWorkspace = () => useRequired(WorkspaceContext, 'useWorkspace');
+/** Tasks, commits, files, task-file links and board filters. Changes on every board edit. */
+export const useBoard = () => useRequired(BoardContext, 'useBoard');
+/** Active tab, filters, selected task and modal flags. */
+export const useProjectUI = () => useRequired(UIContext, 'useProjectUI');
+/** Setters and callbacks. Stable while the active project stays the same. */
+export const useProjectActions = () => useRequired(ActionsContext, 'useProjectActions');
+
+/**
+ * Everything at once. Subscribes to all four contexts, so it re-renders on any
+ * change — prefer the narrow hooks in anything rendered often or many times.
+ */
 export function useProject() {
-  const context = useContext(ProjectContext);
-  if (!context) {
-    throw new Error('useProject must be used within a ProjectProvider');
-  }
-  return context;
+  return { ...useWorkspace(), ...useBoard(), ...useProjectUI(), ...useProjectActions() };
 }

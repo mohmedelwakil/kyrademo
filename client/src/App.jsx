@@ -1,47 +1,110 @@
-import React, { useState } from 'react';
+import React, { lazy, memo, Suspense, useCallback, useState } from 'react';
 import { ThemeProvider } from './context/ThemeContext';
-import { AuthProvider } from './context/AuthContext';
-import { ProjectProvider, useProject } from './context/ProjectContext';
+import { AuthProvider, useAuth } from './context/AuthContext';
+import { ProjectProvider, useWorkspace, useProjectUI, useProjectActions } from './context/ProjectContext';
 
-import Navbar from './components/common/Navbar';
-import Sidebar from './components/common/Sidebar';
-import KanbanBoard from './components/kanban/KanbanBoard';
-import BacklogView from './components/kanban/BacklogView';
-import TimelineView from './components/timeline/TimelineView';
-import RepoExplorer from './components/code/RepoExplorer';
-import CommitHistory from './components/code/CommitHistory';
-import ActivityView from './components/activity/ActivityView';
-import TeamChat from './components/chat/TeamChat';
-import ProjectAnalytics from './components/analytics/ProjectAnalytics';
-import ProfileView from './components/profile/ProfileView';
-import SettingsView from './components/settings/SettingsView';
-import ProjectMembersView from './components/project/ProjectMembersView';
-import ProjectsView from './components/project/ProjectsView';
+import NavbarView from './components/common/Navbar';
+import SidebarView from './components/common/Sidebar';
+import KanbanBoardView from './components/kanban/KanbanBoard';
+import LoginModalView from './components/auth/LoginModal';
+import { useOpenedOnce } from './hooks/useOpenedOnce';
 
-import TaskDetailModal from './components/kanban/TaskDetailModal';
-import CreateTaskModal from './components/kanban/CreateTaskModal';
-import CommitModal from './components/code/CommitModal';
-import AiTaskGeneratorModal from './components/ai/AiTaskGeneratorModal';
-import AiCopilotDrawer from './components/ai/AiCopilotDrawer';
-import NewProjectModal from './components/project/NewProjectModal';
-import LoginModal from './components/auth/LoginModal';
-import LandingPage from './components/landing/LandingPage';
-import { useAuth } from './context/AuthContext';
+// Memoised so MainLayout re-rendering on a UI change (a modal opening) does not
+// cascade into the whole workspace; each subtree still updates from the context
+// slices it reads.
+const Navbar = memo(NavbarView);
+const Sidebar = memo(SidebarView);
+const KanbanBoard = memo(KanbanBoardView);
+const LoginModal = memo(LoginModalView);
+
+// Everything except the default board view loads on first use.
+const view = (load) => memo(lazy(load));
+const ProjectsView = view(() => import('./components/project/ProjectsView'));
+const BacklogView = view(() => import('./components/kanban/BacklogView'));
+const TimelineView = view(() => import('./components/timeline/TimelineView'));
+const ProjectMembersView = view(() => import('./components/project/ProjectMembersView'));
+const RepoExplorer = view(() => import('./components/code/RepoExplorer'));
+const CommitHistory = view(() => import('./components/code/CommitHistory'));
+const ActivityView = view(() => import('./components/activity/ActivityView'));
+const TeamChat = view(() => import('./components/chat/TeamChat'));
+const ProjectAnalytics = view(() => import('./components/analytics/ProjectAnalytics'));
+const ProfileView = view(() => import('./components/profile/ProfileView'));
+const SettingsView = view(() => import('./components/settings/SettingsView'));
+
+const TaskDetailModal = lazy(() => import('./components/kanban/TaskDetailModal'));
+const CreateTaskModal = lazy(() => import('./components/kanban/CreateTaskModal'));
+const CommitModal = lazy(() => import('./components/code/CommitModal'));
+const AiTaskGeneratorModal = lazy(() => import('./components/ai/AiTaskGeneratorModal'));
+const AiCopilotDrawer = lazy(() => import('./components/ai/AiCopilotDrawer'));
+const NewProjectModal = lazy(() => import('./components/project/NewProjectModal'));
+const LandingPage = lazy(() => import('./components/landing/LandingPage'));
+
+const VIEWS = {
+  projects: ProjectsView,
+  kanban: KanbanBoard,
+  backlog: BacklogView,
+  timeline: TimelineView,
+  members: ProjectMembersView,
+  repo: RepoExplorer,
+  commits: CommitHistory,
+  activity: ActivityView,
+  chat: TeamChat,
+  analytics: ProjectAnalytics,
+  profile: ProfileView,
+  settings: SettingsView
+};
+
+function FullScreenStatus({ message }) {
+  return (
+    <div className="flex h-screen w-full items-center justify-center bg-[var(--ice-bg)] text-slate-900 dark:text-zinc-100">
+      <div className="glass-modal px-8 py-6 rounded-3xl flex flex-col items-center gap-3 animate-spring-modal">
+        <div className="h-9 w-9 animate-spin rounded-full border-2 border-kyra-500 border-t-transparent"></div>
+        <p className="text-xs text-slate-600 dark:text-zinc-400 font-medium">{message}</p>
+      </div>
+    </div>
+  );
+}
+
+/** Placeholder while a view's code downloads. */
+function ViewSkeleton() {
+  return (
+    <div className="h-full p-5 space-y-3" aria-busy="true" aria-label="Loading view">
+      <div className="glass-subpanel h-8 w-1/3 rounded-xl animate-pulse" />
+      <div className="glass-subpanel h-full rounded-2xl animate-pulse" />
+    </div>
+  );
+}
 
 function MainLayout() {
-  const { activeTab, loadingProjects, isNewProjectModalOpen, setIsNewProjectModalOpen } = useProject();
+  const { loadingProjects } = useWorkspace();
+  const {
+    activeTab,
+    selectedTask,
+    isCreateTaskModalOpen,
+    isCommitModalOpen,
+    isAiGeneratorOpen,
+    isAiCopilotOpen,
+    isNewProjectModalOpen
+  } = useProjectUI();
+  const { setIsNewProjectModalOpen } = useProjectActions();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
-  if (loadingProjects) {
-    return (
-      <div className="flex h-screen w-full items-center justify-center bg-[var(--ice-bg)] text-slate-900 dark:text-zinc-100">
-        <div className="glass-modal px-8 py-6 rounded-3xl flex flex-col items-center gap-3 animate-spring-modal">
-          <div className="h-9 w-9 animate-spin rounded-full border-2 border-kyra-500 border-t-transparent"></div>
-          <p className="text-xs text-slate-600 dark:text-zinc-400 font-medium">Launching kyraAI Workspace...</p>
-        </div>
-      </div>
-    );
-  }
+  // Stable so the memoised Navbar and Sidebar are not re-rendered by MainLayout.
+  const toggleMobileMenu = useCallback(() => setIsMobileMenuOpen((open) => !open), []);
+  const closeMobileMenu = useCallback(() => setIsMobileMenuOpen(false), []);
+  const openNewProject = useCallback(() => setIsNewProjectModalOpen(true), [setIsNewProjectModalOpen]);
+  const closeNewProject = useCallback(() => setIsNewProjectModalOpen(false), [setIsNewProjectModalOpen]);
+
+  const showTaskDetail = useOpenedOnce(Boolean(selectedTask));
+  const showCreateTask = useOpenedOnce(isCreateTaskModalOpen);
+  const showCommit = useOpenedOnce(isCommitModalOpen);
+  const showAiGenerator = useOpenedOnce(isAiGeneratorOpen);
+  const showCopilot = useOpenedOnce(isAiCopilotOpen);
+  const showNewProject = useOpenedOnce(isNewProjectModalOpen);
+
+  if (loadingProjects) return <FullScreenStatus message="Launching kyraAI Workspace..." />;
+
+  const ActiveView = VIEWS[activeTab];
 
   return (
     <div className="flex min-h-screen flex-col bg-[var(--ice-bg)] text-slate-900 dark:text-zinc-100 selection:bg-kyra-500/20 selection:text-slate-900 dark:selection:text-white transition-colors duration-300 relative">
@@ -49,51 +112,35 @@ function MainLayout() {
       <div className="z-30 relative">
         <Navbar
           isMobileMenuOpen={isMobileMenuOpen}
-          onToggleMobileMenu={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-          onOpenNewProjectModal={() => setIsNewProjectModalOpen(true)}
+          onToggleMobileMenu={toggleMobileMenu}
+          onOpenNewProjectModal={openNewProject}
         />
       </div>
 
       <div className="flex flex-1 overflow-hidden relative z-10 px-4 pb-4 pt-3.5 gap-3.5">
         {/* Left Sidebar */}
         <div className="flex z-10 rounded-2xl overflow-hidden shrink-0">
-          <Sidebar
-            isMobileOpen={isMobileMenuOpen}
-            onCloseMobile={() => setIsMobileMenuOpen(false)}
-          />
+          <Sidebar isMobileOpen={isMobileMenuOpen} onCloseMobile={closeMobileMenu} />
         </div>
 
         {/* Main Content Area */}
         <main className="flex-1 overflow-hidden flex flex-col relative z-10 rounded-3xl glass-panel">
-          {/* Active View Router */}
           <div className="flex-1 overflow-hidden relative z-10 rounded-3xl">
-            {activeTab === 'projects' && <ProjectsView />}
-            {activeTab === 'kanban' && <KanbanBoard />}
-            {activeTab === 'backlog' && <BacklogView />}
-            {activeTab === 'timeline' && <TimelineView />}
-            {activeTab === 'members' && <ProjectMembersView />}
-            {activeTab === 'repo' && <RepoExplorer />}
-            {activeTab === 'commits' && <CommitHistory />}
-            {activeTab === 'activity' && <ActivityView />}
-            {activeTab === 'chat' && <TeamChat />}
-            {activeTab === 'analytics' && <ProjectAnalytics />}
-            {activeTab === 'profile' && <ProfileView />}
-            {activeTab === 'settings' && <SettingsView />}
+            <Suspense fallback={<ViewSkeleton />}>{ActiveView && <ActiveView />}</Suspense>
           </div>
         </main>
       </div>
 
-      {/* Modals & Drawers */}
-      <TaskDetailModal />
-      <CreateTaskModal />
-      <CommitModal />
-      <AiTaskGeneratorModal />
-      <AiCopilotDrawer />
+      {/* Modals & drawers: downloaded on first open */}
+      <Suspense fallback={null}>
+        {showTaskDetail && <TaskDetailModal />}
+        {showCreateTask && <CreateTaskModal />}
+        {showCommit && <CommitModal />}
+        {showAiGenerator && <AiTaskGeneratorModal />}
+        {showCopilot && <AiCopilotDrawer />}
+        {showNewProject && <NewProjectModal isOpen={isNewProjectModalOpen} onClose={closeNewProject} />}
+      </Suspense>
       <LoginModal />
-      <NewProjectModal
-        isOpen={isNewProjectModalOpen}
-        onClose={() => setIsNewProjectModalOpen(false)}
-      />
     </div>
   );
 }
@@ -101,22 +148,15 @@ function MainLayout() {
 function AppContent() {
   const { isAuthenticated, loading } = useAuth();
 
-  if (loading) {
-    return (
-      <div className="flex h-screen w-full items-center justify-center bg-[var(--ice-bg)] text-slate-900 dark:text-zinc-100">
-        <div className="glass-modal px-8 py-6 rounded-3xl flex flex-col items-center gap-3 animate-spring-modal">
-          <div className="h-9 w-9 animate-spin rounded-full border-2 border-kyra-500 border-t-transparent"></div>
-          <p className="text-xs text-slate-600 dark:text-zinc-400 font-medium">Connecting to kyraAI...</p>
-        </div>
-      </div>
-    );
-  }
+  if (loading) return <FullScreenStatus message="Connecting to kyraAI..." />;
 
-  // Strict Authentication Guard: Unauthenticated visitors see the 3D Landing Page
+  // Unauthenticated visitors see the landing page; signed-in users never download it.
   if (!isAuthenticated) {
     return (
       <>
-        <LandingPage />
+        <Suspense fallback={null}>
+          <LandingPage />
+        </Suspense>
         <LoginModal />
       </>
     );

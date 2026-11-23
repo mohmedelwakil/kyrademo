@@ -108,6 +108,24 @@ router.put(
 );
 router.delete('/subtasks/:subtaskId', requireProject(fromSubtask('subtaskId')), asyncHandler(tasks.removeSubtask));
 
+// ── File links (task ↔ file coupling) ────────────────────────────────────────
+const linkPath = z.object({ path: z.string().min(1).max(1024) });
+
+router.post(
+  '/:id/file-links',
+  requireProject(fromTask('id')),
+  requirePermission('task:link-files'),
+  validate(linkPath),
+  asyncHandler(tasks.linkFile)
+);
+router.delete(
+  '/:id/file-links',
+  requireProject(fromTask('id')),
+  requirePermission('task:link-files'),
+  validate(linkPath, 'query'),
+  asyncHandler(tasks.unlinkFile)
+);
+
 // ── Comments ─────────────────────────────────────────────────────────────────
 router.post(
   '/:id/comments',

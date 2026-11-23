@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { lazy, Suspense, useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Sparkles,
@@ -15,14 +15,16 @@ import {
   LogIn,
   Users,
 } from 'lucide-react';
-import { useProject } from '../../context/ProjectContext';
+import { useWorkspace, useProjectUI, useProjectActions } from '../../context/ProjectContext';
 import { Can } from '../../features/auth/Can';
 import { useAuth } from '../../context/AuthContext';
 import ThemeSwitcher from './ThemeSwitcher';
 import FileMenuDropdown from './FileMenuDropdown';
-import ProfileModal from '../profile/ProfileModal';
-import SettingsModal from '../profile/SettingsModal';
-import ProjectMembersModal from '../project/ProjectMembersModal';
+import { useOpenedOnce } from '../../hooks/useOpenedOnce';
+
+const ProfileModal = lazy(() => import('../profile/ProfileModal'));
+const SettingsModal = lazy(() => import('../profile/SettingsModal'));
+const ProjectMembersModal = lazy(() => import('../project/ProjectMembersModal'));
 
 /* ─────────────────────────────────────────────────────────────────────────────
    kyraAI Navbar — 3-Theme Frosted Glass Top App Shell Navigation
@@ -46,19 +48,16 @@ function KyraMark({ size = 28 }) {
 }
 
 export default function Navbar({ onToggleMobileMenu, isMobileMenuOpen, onOpenNewProjectModal }) {
+  const { projects, activeProject, projectMembers } = useWorkspace();
+  const { isAiCopilotOpen, isMembersModalOpen } = useProjectUI();
   const {
-    projects,
-    activeProject,
     setActiveProject,
     setIsCreateTaskModalOpen,
     setIsAiGeneratorOpen,
-    isAiCopilotOpen,
     setIsAiCopilotOpen,
     setActiveTab,
-    projectMembers,
-    isMembersModalOpen,
     setIsMembersModalOpen,
-  } = useProject();
+  } = useProjectActions();
 
   const { user, logout, setIsAuthModalOpen } = useAuth();
 
@@ -66,6 +65,9 @@ export default function Navbar({ onToggleMobileMenu, isMobileMenuOpen, onOpenNew
   const [isUserMenuOpen, setIsUserMenuOpen]               = useState(false);
   const [isProfileModalOpen, setIsProfileModalOpen]       = useState(false);
   const [isSettingsModalOpen, setIsSettingsModalOpen]     = useState(false);
+  const showProfile = useOpenedOnce(isProfileModalOpen);
+  const showSettings = useOpenedOnce(isSettingsModalOpen);
+  const showMembers = useOpenedOnce(isMembersModalOpen);
   const [dropdownPos, setDropdownPos]                     = useState({ top: 0, left: 0 });
 
   const projectBtnRef = useRef(null);
@@ -290,9 +292,11 @@ export default function Navbar({ onToggleMobileMenu, isMobileMenuOpen, onOpenNew
         </div>
       </header>
 
-      <ProfileModal isOpen={isProfileModalOpen} onClose={() => setIsProfileModalOpen(false)} />
-      <SettingsModal isOpen={isSettingsModalOpen} onClose={() => setIsSettingsModalOpen(false)} />
-      <ProjectMembersModal isOpen={isMembersModalOpen} onClose={() => setIsMembersModalOpen(false)} />
+      <Suspense fallback={null}>
+        {showProfile && <ProfileModal isOpen={isProfileModalOpen} onClose={() => setIsProfileModalOpen(false)} />}
+        {showSettings && <SettingsModal isOpen={isSettingsModalOpen} onClose={() => setIsSettingsModalOpen(false)} />}
+        {showMembers && <ProjectMembersModal isOpen={isMembersModalOpen} onClose={() => setIsMembersModalOpen(false)} />}
+      </Suspense>
 
       {/* ── Project Dropdown — rendered via Portal ── */}
       {isProjectDropdownOpen && createPortal(

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { memo, useEffect, useRef } from 'react';
 import { motion, useAnimationControls } from 'framer-motion';
 import {
   CheckCircle2,
@@ -17,7 +17,7 @@ import {
   Maximize2,
 } from 'lucide-react';
 import TiltCard from '../common/TiltCard';
-import { useProject } from '../../context/ProjectContext';
+import { useProjectActions } from '../../context/ProjectContext';
 
 const CARD_CONTENT = (
   task,
@@ -228,7 +228,7 @@ const CARD_CONTENT = (
   );
 };
 
-export default function TaskCard({
+function TaskCard({
   task,
   onStatusChange,
   isDragging = false,
@@ -241,7 +241,7 @@ export default function TaskCard({
   onStartWireDrag,
   onHoverTask,
 }) {
-  const { setSelectedTask, openCommitModalWithTask } = useProject();
+  const { setSelectedTask, openCommitModalWithTask } = useProjectActions();
   const controls = useAnimationControls();
   const lastHandledSettleRef = useRef(0);
 
@@ -388,3 +388,7 @@ export default function TaskCard({
     </motion.div>
   );
 }
+
+// Memoised: dnd-kit re-renders every sortable wrapper during a drag; the card
+// body only re-renders when its own props change.
+export default memo(TaskCard);

@@ -123,6 +123,14 @@ export const api = {
 
   // ── Comments ──────────────────────────────────────────────────────────────
   // Author is the authenticated user (server-side); the legacy userId arg is ignored.
+  // ── Task ↔ file links (shared through the server) ─────────────────────────
+  linkTaskFile: (taskId, path) => request(`/tasks/${taskId}/file-links`, {
+    method: 'POST',
+    body: JSON.stringify({ path })
+  }),
+  unlinkTaskFile: (taskId, path) =>
+    request(`/tasks/${taskId}/file-links?path=${encodeURIComponent(path)}`, { method: 'DELETE' }),
+
   addComment: (taskId, content) => request(`/tasks/${taskId}/comments`, {
     method: 'POST',
     body: JSON.stringify({ content })

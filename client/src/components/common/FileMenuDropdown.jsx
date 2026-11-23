@@ -6,7 +6,7 @@ import {
   ChevronDown,
   FolderCheck,
 } from 'lucide-react';
-import { useProject } from '../../context/ProjectContext';
+import { useWorkspace, useProjectActions } from '../../context/ProjectContext';
 import {
   readDirectoryHandleFiles,
   normalizeFileListSelection,
@@ -14,7 +14,8 @@ import {
 } from '../../utils/localWorkspacePicker';
 
 export default function FileMenuDropdown() {
-  const { connectedWorkspace, connectLocalWorkspaceFiles } = useProject();
+  const { connectedWorkspace } = useWorkspace();
+  const { connectLocalWorkspaceFiles } = useProjectActions();
   const [isOpen, setIsOpen] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
   const [menuPos, setMenuPos] = useState({ top: 0, left: 0 });

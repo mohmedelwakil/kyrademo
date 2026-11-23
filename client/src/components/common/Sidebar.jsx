@@ -15,7 +15,7 @@ import {
   FolderKanban,
   Settings,
 } from 'lucide-react';
-import { useProject } from '../../context/ProjectContext';
+import { useWorkspace, useBoard, useProjectUI, useProjectActions } from '../../context/ProjectContext';
 
 /* ─────────────────────────────────────────────────────────────────────────────
    kyraAI Sidebar — 3-Theme Frosted Glass Left Navigation Panel
@@ -56,16 +56,10 @@ const NAV_GROUPS = [
 ];
 
 export default function Sidebar({ isMobileOpen, onCloseMobile }) {
-  const {
-    activeTab,
-    setActiveTab,
-    activeProject,
-    projects,
-    tasks,
-    commits,
-    projectMembers,
-    setIsAiGeneratorOpen,
-  } = useProject();
+  const { activeProject, projects, projectMembers } = useWorkspace();
+  const { tasks, commits } = useBoard();
+  const { activeTab } = useProjectUI();
+  const { setActiveTab, setIsAiGeneratorOpen } = useProjectActions();
 
   const doneCount       = tasks.filter((t) => t.status === 'DONE').length;
   const progressPercent = tasks.length > 0 ? Math.round((doneCount / tasks.length) * 100) : 0;

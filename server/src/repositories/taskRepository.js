@@ -16,6 +16,8 @@ export const taskInclude = {
   commits: {
     select: { id: true, hash: true, message: true, createdAt: true, author: publicUser, ...commitRelations }
   },
+  // The cyan wires on the board: which files this task is coupled to.
+  fileLinks: { select: { id: true, path: true }, orderBy: { createdAt: 'asc' } },
   _count: { select: { comments: true } }
 };
 

@@ -358,3 +358,54 @@ describe('new project-scoped tables', () => {
     );
   });
 });
+
+describe('task-file links are shared through the server', () => {
+  test('a developer links a file to their own task and everyone sees it', async () => {
+    const res = await api('POST', `/tasks/${ids.task}/file-links`, {
+      token: tokens.dev,
+      // A Windows-style path, as the File System Access picker can produce.
+      body: { path: ['docs', 'guide.md'].join(String.fromCharCode(92)) }
+    });
+    assert.equal(res.status, 201, res.text);
+    assert.ok(res.body.fileLinks.some((l) => l.path === 'docs/guide.md'), 'path is normalized to POSIX');
+
+    const board = await api('GET', `/tasks?projectId=${ids.project}`, { token: tokens.viewer });
+    const task = board.body.find((t) => t.id === ids.task);
+    assert.ok(task.fileLinks.some((l) => l.path === 'docs/guide.md'), 'another member sees the link');
+  });
+
+  test('linking the same file twice is a no-op', async () => {
+    const again = await api('POST', `/tasks/${ids.task}/file-links`, { token: tokens.dev, body: { path: 'docs/guide.md' } });
+    assert.equal(again.status, 201);
+    assert.equal(again.body.fileLinks.filter((l) => l.path === 'docs/guide.md').length, 1);
+  });
+
+  test('unlinking removes it', async () => {
+    const res = await api('DELETE', `/tasks/${ids.task}/file-links?path=${encodeURIComponent('docs/guide.md')}`, {
+      token: tokens.dev
+    });
+    assert.equal(res.status, 200, res.text);
+    assert.ok(!res.body.fileLinks.some((l) => l.path === 'docs/guide.md'));
+  });
+
+  test('developers cannot link files to tasks that are not theirs; viewers cannot link at all', async () => {
+    const other = await api('POST', '/tasks', { token: tokens.owner, body: { projectId: ids.project, title: 'not yours' } });
+    assert.equal(
+      (await api('POST', `/tasks/${other.body.id}/file-links`, { token: tokens.dev, body: { path: 'a.js' } })).status,
+      403
+    );
+    assert.equal(
+      (await api('POST', `/tasks/${ids.task}/file-links`, { token: tokens.viewer, body: { path: 'a.js' } })).status,
+      403
+    );
+    assert.equal(
+      (await api('POST', `/tasks/${ids.task}/file-links`, { token: tokens.outsider, body: { path: 'a.js' } })).status,
+      404
+    );
+  });
+
+  test('a link path cannot escape the project', async () => {
+    const res = await api('POST', `/tasks/${ids.task}/file-links`, { token: tokens.dev, body: { path: '../../etc/passwd' } });
+    assert.equal(res.status, 400);
+  });
+});

@@ -38,7 +38,7 @@ import KanbanColumn from './KanbanColumn';
 import DragOverlayCard from './DragOverlayCard';
 import ProjectFilesTree from './ProjectFilesTree';
 import TaskFileConnectionsOverlay from './TaskFileConnectionsOverlay';
-import { useProject } from '../../context/ProjectContext';
+import { useBoard, useWorkspace, useProjectActions } from '../../context/ProjectContext';
 import { useTheme } from '../../context/ThemeContext';
 import { api } from '../../api';
 
@@ -102,25 +102,23 @@ const WATER_DROP_ANIMATION = {
 const TILT_SPRING_CONFIG = { stiffness: 280, damping: 22, mass: 0.55 };
 
 export default function KanbanBoard() {
+  const { tasks, repoFiles, taskFileLinks, filters } = useBoard();
+  const { users, connectedWorkspace } = useWorkspace();
   const {
-    tasks,
     setTasks,
-    users,
-    repoFiles,
-    connectedWorkspace,
-    taskFileLinks,
     connectTaskToFile,
     disconnectTaskFromFile,
     toggleTaskFileLink,
-    filters,
     setFilters,
+    setSelectedTask,
     setIsCreateTaskModalOpen,
     setIsAiGeneratorOpen,
     refreshProjectData
-  } = useProject();
+  } = useProjectActions();
   const { isDark } = useTheme();
   const { can, canProgressTask } = useProjectPermissions();
   const canCreateTask = can('task:create');
+  const canLinkFiles = can('task:link-files');
 
   const [activeTaskId, setActiveTaskId] = useState(null);
   const [overColumnId, setOverColumnId] = useState(null);
@@ -128,18 +126,18 @@ export default function KanbanBoard() {
   const [impactEffect, setImpactEffect] = useState(null);
   const [settleEffect, setSettleEffect] = useState(null);
 
-  // Interactive Task-to-File Coupling & Project Files Tree state
+  // Task-to-file coupling. Pointer position and hover live in the overlay, so
+  // only the rare transitions (drag start/end, snap target) re-render the board.
   const [isFilesPanelOpen, setIsFilesPanelOpen] = useState(true);
   const [connectingTaskId, setConnectingTaskId] = useState(null);
-  const [hoveredTaskId, setHoveredTaskId] = useState(null);
-  const [layoutTick, setLayoutTick] = useState(0);
-  const [wireDragState, setWireDragState] = useState({
-    isDragging: false,
-    taskId: null,
-    cursorX: 0,
-    cursorY: 0,
-    snappedFilePath: null,
-  });
+  const [wireDrag, setWireDrag] = useState(null); // { taskId, clientX, clientY } while dragging a wire
+  const [snappedFilePath, setSnappedFilePath] = useState(null);
+
+  const overlayRef = useRef(null);
+  const tasksRef = useRef(tasks);
+  tasksRef.current = tasks;
+  const connectingRef = useRef(connectingTaskId);
+  connectingRef.current = connectingTaskId;
 
   const boardWorkspaceRef = useRef(null);
   const dragStartStatusRef = useRef(null);
@@ -167,9 +165,9 @@ export default function KanbanBoard() {
     })
   );
 
-  const bumpLayoutTick = useCallback(() => {
-    setLayoutTick((prev) => prev + 1);
-  }, []);
+  // Stable entry points into the overlay; calling them never re-renders the board.
+  const hoverTask = useCallback((taskId) => overlayRef.current?.setHoveredTask(taskId), []);
+  const remeasureWires = useCallback(() => overlayRef.current?.remeasure(), []);
 
   const clearScheduledTimers = useCallback(() => {
     timersRef.current.forEach((id) => clearTimeout(id));
@@ -189,83 +187,17 @@ export default function KanbanBoard() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [connectingTaskId]);
 
-  // Recalculate SVG paths cleanly when tasks, files, or panel toggles change
-  useEffect(() => {
-    bumpLayoutTick();
-  }, [tasks, repoFiles, isFilesPanelOpen, connectingTaskId, hoveredTaskId, taskFileLinks, bumpLayoutTick]);
-
-  // Live draggable glowing cyan bezier wire tracking & magnetic file port snap
-  useEffect(() => {
-    if (!wireDragState.isDragging) return;
-
-    const findNearestSnapFile = (clientX, clientY) => {
-      const container = boardWorkspaceRef.current;
-      if (!container) return null;
-
-      const fileRows = container.querySelectorAll('[data-file-path]');
-      let bestPath = null;
-      let bestDist = Infinity;
-
-      fileRows.forEach((row) => {
-        const rect = row.getBoundingClientRect();
-        // Generous magnetic capture corridor over the file row and its left port dot
-        if (
-          clientX >= rect.left - 36 &&
-          clientX <= rect.right + 16 &&
-          clientY >= rect.top - 12 &&
-          clientY <= rect.bottom + 12
-        ) {
-          const centerY = rect.top + rect.height / 2;
-          const dist = Math.abs(clientY - centerY);
-          if (dist < bestDist) {
-            bestDist = dist;
-            bestPath = row.getAttribute('data-file-path');
-          }
-        }
-      });
-
-      return bestPath;
-    };
-
-    const handlePointerMove = (e) => {
-      const container = boardWorkspaceRef.current;
-      if (!container) return;
-      const wsRect = container.getBoundingClientRect();
-      const snappedFilePath = findNearestSnapFile(e.clientX, e.clientY);
-
-      setWireDragState((prev) => ({
-        ...prev,
-        cursorX: e.clientX - wsRect.left,
-        cursorY: e.clientY - wsRect.top,
-        snappedFilePath,
-      }));
-    };
-
-    const handlePointerUp = () => {
-      setWireDragState((prev) => {
-        if (prev.taskId && prev.snappedFilePath) {
-          connectTaskToFile(prev.taskId, prev.snappedFilePath);
-        }
-        return {
-          isDragging: false,
-          taskId: null,
-          cursorX: 0,
-          cursorY: 0,
-          snappedFilePath: null,
-        };
-      });
-    };
-
-    window.addEventListener('pointermove', handlePointerMove);
-    window.addEventListener('pointerup', handlePointerUp);
-    window.addEventListener('pointercancel', handlePointerUp);
-
-    return () => {
-      window.removeEventListener('pointermove', handlePointerMove);
-      window.removeEventListener('pointerup', handlePointerUp);
-      window.removeEventListener('pointercancel', handlePointerUp);
-    };
-  }, [wireDragState.isDragging, connectTaskToFile]);
+  // The overlay tracks the pointer; the board only hears about the drop.
+  // (The old code connected the file from inside a state updater, which React
+  // may call twice.)
+  const handleWireDrop = useCallback(
+    (taskId, filePath) => {
+      if (taskId && filePath) connectTaskToFile(taskId, filePath);
+      setWireDrag(null);
+      setSnappedFilePath(null);
+    },
+    [connectTaskToFile]
+  );
 
   const scheduleTimeout = useCallback((fn, ms) => {
     const id = setTimeout(fn, ms);
@@ -307,8 +239,9 @@ export default function KanbanBoard() {
     }, settleDelay + 900);
   }, [clearScheduledTimers, scheduleTimeout]);
 
-  const handleStatusChange = async (taskId, newStatus) => {
-    const target = tasks.find((t) => t.id === taskId);
+  // Stable (reads tasks through a ref) so memoised cards keep their props.
+  const handleStatusChange = useCallback(async (taskId, newStatus) => {
+    const target = tasksRef.current.find((t) => t.id === taskId);
     if (!target || !canProgressTask(target)) return;
     try {
       setTasks((prev) =>
@@ -326,35 +259,35 @@ export default function KanbanBoard() {
       console.error('Failed to change task status:', err);
       refreshProjectData();
     }
-  };
+  }, [canProgressTask, setTasks, triggerWaterDropEffects, refreshProjectData]);
 
+  // Clicking a card enters connection mode only where the user may link files
+  // (admins: any task; developers: their own). Otherwise it opens the details,
+  // instead of offering wires the server would refuse.
   const handleToggleConnectionMode = useCallback((task) => {
     if (!task) return;
+    if (!canLinkFiles || !canProgressTask(task)) {
+      setSelectedTask(task);
+      return;
+    }
     setConnectingTaskId((prev) => {
       const next = prev === task.id ? null : task.id;
       if (next) setIsFilesPanelOpen(true);
       return next;
     });
-  }, []);
+  }, [canLinkFiles, canProgressTask, setSelectedTask]);
 
   const handleStartWireDrag = useCallback((taskIdOrEvent, maybeEvent) => {
     const e = typeof taskIdOrEvent === 'string' ? maybeEvent : taskIdOrEvent;
-    const targetTaskId = typeof taskIdOrEvent === 'string' ? taskIdOrEvent : connectingTaskId;
-    const container = boardWorkspaceRef.current;
-    if (!targetTaskId || !container || !e) return;
+    const targetTaskId = typeof taskIdOrEvent === 'string' ? taskIdOrEvent : connectingRef.current;
+    if (!targetTaskId || !e) return;
 
     setIsFilesPanelOpen(true);
     setConnectingTaskId(targetTaskId);
+    setWireDrag({ taskId: targetTaskId, clientX: e.clientX, clientY: e.clientY });
+  }, []);
 
-    const wsRect = container.getBoundingClientRect();
-    setWireDragState({
-      isDragging: true,
-      taskId: targetTaskId,
-      cursorX: e.clientX - wsRect.left,
-      cursorY: e.clientY - wsRect.top,
-      snappedFilePath: null,
-    });
-  }, [connectingTaskId]);
+  const openCreateTask = useCallback(() => setIsCreateTaskModalOpen(true), [setIsCreateTaskModalOpen]);
 
   const findTaskColumn = useCallback(
     (id, currentTasks = tasks) => {
@@ -546,9 +479,6 @@ export default function KanbanBoard() {
     () => (connectingTaskId ? tasks.find((t) => t.id === connectingTaskId) || null : null),
     [connectingTaskId, tasks]
   );
-
-  const overlayTaskId = connectingTaskId || (hoveredTaskId && (taskFileLinks[hoveredTaskId]?.length || 0) > 0 ? hoveredTaskId : null);
-  const overlayLinks = overlayTaskId ? taskFileLinks[overlayTaskId] || [] : [];
 
   const filteredTasks = useMemo(() => {
     return tasks.filter((t) => {
@@ -754,13 +684,12 @@ export default function KanbanBoard() {
                     settleEffect={settleEffect}
                     connectingTaskId={connectingTaskId}
                     taskFileLinks={taskFileLinks}
-                    isWireDragging={wireDragState.isDragging}
+                    isWireDragging={Boolean(wireDrag)}
                     onToggleConnectionMode={handleToggleConnectionMode}
                     onStartWireDrag={handleStartWireDrag}
-                    onHoverTask={setHoveredTaskId}
-                    onColumnScroll={bumpLayoutTick}
+                    onHoverTask={hoverTask}
                     onStatusChange={handleStatusChange}
-                    onCreateTask={canCreateTask ? () => setIsCreateTaskModalOpen(true) : undefined}
+                    onCreateTask={canCreateTask ? openCreateTask : undefined}
                   />
                 );
               })}
@@ -787,26 +716,27 @@ export default function KanbanBoard() {
               connectedWorkspace={connectedWorkspace}
               taskFileLinks={taskFileLinks}
               connectingTaskId={connectingTaskId}
-              snappedFilePath={wireDragState.snappedFilePath}
-              isWireDragging={wireDragState.isDragging}
+              snappedFilePath={snappedFilePath}
+              isWireDragging={Boolean(wireDrag)}
               onToggleFileLink={toggleTaskFileLink}
               onDisconnectFile={disconnectTaskFromFile}
               onCollapse={() => setIsFilesPanelOpen(false)}
-              onTreeLayoutChange={bumpLayoutTick}
+              onTreeLayoutChange={remeasureWires}
             />
           )}
         </AnimatePresence>
 
-        {/* SVG Bezier Curve Coupling Overlay connecting active/hovered Task Cards to multiple Project Files */}
+        {/* Cyan Bézier wires from the connecting/hovered card to its files */}
         {isFilesPanelOpen && (
           <TaskFileConnectionsOverlay
+            ref={overlayRef}
             workspaceRef={boardWorkspaceRef}
-            activeTaskId={overlayTaskId}
-            isConnectionMode={Boolean(connectingTaskId && overlayTaskId === connectingTaskId)}
-            connectedFilePaths={overlayLinks}
-            wireDragState={wireDragState}
+            connectingTaskId={connectingTaskId}
+            taskFileLinks={taskFileLinks}
+            wireDrag={wireDrag}
+            onSnapChange={setSnappedFilePath}
+            onWireDrop={handleWireDrop}
             onStartWireDrag={handleStartWireDrag}
-            layoutTick={layoutTick}
           />
         )}
       </div>

@@ -48,3 +48,11 @@ export const removeSubtask = async (req, res) => {
 export const addComment = async (req, res) => {
   res.status(201).json(await taskService.addComment(req.actor, req.task, req.body.content));
 };
+
+export const linkFile = async (req, res) => {
+  res.status(201).json(await taskService.linkFile(req.actor, req.task, req.body.path));
+};
+
+export const unlinkFile = async (req, res) => {
+  res.json(await taskService.unlinkFile(req.actor, req.task, req.query.path));
+};

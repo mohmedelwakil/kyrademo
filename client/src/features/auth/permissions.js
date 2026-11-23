@@ -6,7 +6,7 @@
  * every action is still enforced by the API.
  */
 import { useCallback, useMemo } from 'react';
-import { useProject } from '../../context/ProjectContext';
+import { useWorkspace } from '../../context/ProjectContext';
 
 export const ROLE_LABELS = Object.freeze({
   OWNER: 'Owner',
@@ -38,7 +38,9 @@ export function normalizeRole(raw) {
  * }}
  */
 export function useProjectPermissions() {
-  const { projectPermissions, activeUser } = useProject();
+  // Reads only the workspace slice, so every task card using this hook is not
+  // re-rendered by board, UI or modal changes.
+  const { projectPermissions, activeUser } = useWorkspace();
   const set = useMemo(() => new Set(projectPermissions?.permissions || []), [projectPermissions]);
   const role = projectPermissions?.role || null;
   const userId = activeUser?.id;

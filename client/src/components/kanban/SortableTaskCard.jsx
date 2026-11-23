@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { memo } from 'react';
 import { useSortable } from '@dnd-kit/sortable';
 import { useProjectPermissions } from '../../features/auth/permissions';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -50,7 +50,7 @@ function WaterDropRipples({ impactKey }) {
   );
 }
 
-export default function SortableTaskCard({
+function SortableTaskCard({
   task,
   onStatusChange,
   impactKey = 0,
@@ -108,3 +108,7 @@ export default function SortableTaskCard({
     </motion.div>
   );
 }
+
+// Memoised: tasks keep their object identity when unchanged, so only the
+// cards that actually changed re-render.
+export default memo(SortableTaskCard);

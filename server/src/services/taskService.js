@@ -13,6 +13,7 @@ import { forbidden, badRequest, notFound } from '../lib/http.js';
 import { serializeTask, serializeTasks } from '../lib/serialize.js';
 import { realtime } from '../realtime/bus.js';
 import { snapStoryPoints } from '../lib/taskRules.js';
+import { sanitizeRepoPath } from '../lib/paths.js';
 
 /** Fields a DEVELOPER may change, and only on a task assigned to them. */
 const DEVELOPER_FIELDS = new Set(['status', 'order']);
@@ -203,4 +204,35 @@ export async function addComment(actor, task, content) {
   });
   realtime().toProject(task.projectId, 'comment:created', { taskId: task.id, comment });
   return comment;
+}
+
+// ── Task ↔ file coupling (the board's cyan wires) ───────────────────────────
+// Previously kept in each browser's localStorage, so teammates never saw them.
+// The same rule as progress applies: admins on any task, developers on their own.
+
+async function publishFileLinks(task) {
+  const fileLinks = await prisma.taskFileLink.findMany({
+    where: { taskId: task.id },
+    select: { id: true, path: true },
+    orderBy: { createdAt: 'asc' }
+  });
+  realtime().toProject(task.projectId, 'task:updated', { taskId: task.id, changes: { fileLinks } });
+  return { taskId: task.id, fileLinks };
+}
+
+export async function linkFile(actor, task, rawPath) {
+  assertCanProgress(actor, task, 'link files to');
+  const path = sanitizeRepoPath(rawPath);
+  await prisma.taskFileLink.upsert({
+    where: { taskId_path: { taskId: task.id, path } },
+    update: {},
+    create: { projectId: task.projectId, taskId: task.id, path, createdById: actor.user.id }
+  });
+  return publishFileLinks(task);
+}
+
+export async function unlinkFile(actor, task, rawPath) {
+  assertCanProgress(actor, task, 'unlink files from');
+  await prisma.taskFileLink.deleteMany({ where: { taskId: task.id, path: sanitizeRepoPath(rawPath) } });
+  return publishFileLinks(task);
 }
