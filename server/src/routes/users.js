@@ -1,38 +1,20 @@
+/**
+ * Kyra — user directory.
+ *
+ * Only users who share a project with the caller are visible, and only their
+ * public fields. The former unauthenticated POST /users (which created
+ * password-less accounts) was removed in Phase 1.
+ */
 import express from 'express';
-import prisma from '../prisma.js';
 import { asyncHandler } from '../lib/http.js';
-import { publicUserSelect } from '../lib/selects.js';
+import * as users from '../repositories/userRepository.js';
 
 const router = express.Router();
 
-/**
- * List users who share at least one project with the caller (plus the caller).
- * Previously this returned EVERY user row including password hashes.
- * The former unauthenticated POST /users (password-less account creation) is removed.
- */
 router.get(
   '/',
   asyncHandler(async (req, res) => {
-    const myProjects = await prisma.projectMember.findMany({
-      where: { userId: req.user.id, status: 'ACTIVE' },
-      select: { projectId: true }
-    });
-    const projectIds = myProjects.map((m) => m.projectId);
-
-    const users = await prisma.user.findMany({
-      where: {
-        OR: [
-          { id: req.user.id },
-          { memberships: { some: { projectId: { in: projectIds }, status: 'ACTIVE' } } }
-        ]
-      },
-      orderBy: { createdAt: 'asc' },
-      select: {
-        ...publicUserSelect,
-        _count: { select: { tasks: true, commits: true } }
-      }
-    });
-    res.json(users);
+    res.json(await users.listVisibleTo(req.user.id));
   })
 );
 

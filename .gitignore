@@ -20,3 +20,7 @@ skills-lock.json
 test-domain.db
 test-domain.db-journal
 migtest.db
+test-realtime.db
+test-realtime.db-journal
+perf.db
+seedtest.db

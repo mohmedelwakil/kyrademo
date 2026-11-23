@@ -87,6 +87,8 @@ export const requireProject = (resolver) => async (req, res, next) => {
 
     req.projectId = resolved.projectId;
     req.membership = membership;
+    // What services receive instead of the Express request.
+    req.actor = { user: req.user, membership };
     if (resolved.task) req.task = resolved.task;
     if (resolved.commit) req.commit = resolved.commit;
     if (resolved.subtask) req.subtask = resolved.subtask;

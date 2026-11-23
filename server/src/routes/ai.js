@@ -2,25 +2,17 @@ import express from 'express';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import {
-  generateAiChatResponse,
-  breakDownFeatureWithAi,
   suggestCommitMessage,
   validateGeminiKey,
   validateOllamaConnection,
   listOllamaModels
 } from '../services/aiService.js';
-import prisma from '../prisma.js';
+import * as aiTaskService from '../services/aiTaskService.js';
+import * as aiChatService from '../services/aiChatService.js';
 import { config } from '../config/index.js';
-import { asyncHandler, validate, badRequest, notFound } from '../lib/http.js';
-import { publicUser } from '../lib/selects.js';
-import { findMembership, requireProject, requirePermission, fromBody } from '../middleware/project.js';
-import {
-  zType,
-  zPriority,
-  snapStoryPoints,
-  assertAssignableMember,
-  nextTaskKey
-} from '../lib/taskRules.js';
+import { asyncHandler, validate, badRequest } from '../lib/http.js';
+import { requireProject, requirePermission, fromBody } from '../middleware/project.js';
+import { zType, zPriority } from '../lib/taskRules.js';
 
 const router = express.Router();
 
@@ -127,28 +119,7 @@ router.post(
   '/chat',
   validate(chatSchema),
   asyncHandler(async (req, res) => {
-    const { message, projectId, taskId } = req.body;
-    const context = { activeUser: { id: req.user.id, name: req.user.name } };
-
-    if (projectId) {
-      const membership = await findMembership(projectId, req.user.id);
-      if (!membership) throw notFound('Project not found');
-      const project = await prisma.project.findUnique({ where: { id: projectId }, select: { title: true, key: true } });
-      context.projectName = project?.title;
-      context.projectKey = project?.key;
-
-      if (taskId) {
-        const task = await prisma.task.findFirst({
-          where: { id: taskId, projectId },
-          select: { key: true, title: true, description: true, status: true, priority: true, type: true, storyPoints: true, assignee: publicUser }
-        });
-        if (task) context.currentTask = task;
-      }
-    }
-
-    const aiConfig = getAiConfig(req);
-    const reply = await generateAiChatResponse({ message, context, ...aiConfig });
-    res.json({ reply, provider: aiConfig.provider, isLive: true });
+    res.json(await aiChatService.chat(req.user, req.body, getAiConfig(req)));
   })
 );
 
@@ -159,16 +130,7 @@ router.post(
   requireProject(fromBody('projectId')),
   requirePermission('ai:use'),
   asyncHandler(async (req, res) => {
-    const project = await prisma.project.findUnique({ where: { id: req.projectId }, select: { key: true } });
-    const generatedTasks = await breakDownFeatureWithAi({
-      featureDescription: req.body.featureDescription,
-      projectKey: project.key,
-      ...getAiConfig(req)
-    });
-    res.json({
-      tasks: (generatedTasks || []).map((t) => ({ ...t, aiGenerated: true, approvalStatus: 'PENDING' })),
-      autoCreated: false
-    });
+    res.json(await aiTaskService.preview(req.projectId, req.body.featureDescription, getAiConfig(req)));
   })
 );
 
@@ -180,42 +142,7 @@ router.post(
   requireProject(fromBody('projectId')),
   requirePermission('ai:approve'),
   asyncHandler(async (req, res) => {
-    const { tasks, defaultAssigneeId } = req.body;
-    const assigneeIds = new Set([defaultAssigneeId, ...tasks.map((t) => t.assigneeId)].filter(Boolean));
-    for (const id of assigneeIds) await assertAssignableMember(req.projectId, id);
-
-    const createdTasks = await prisma.$transaction(
-      async (tx) => {
-        const project = await tx.project.findUnique({ where: { id: req.projectId }, select: { id: true, key: true } });
-        const out = [];
-        for (const item of tasks) {
-          out.push(
-            await tx.task.create({
-              data: {
-                key: await nextTaskKey(tx, project),
-                title: item.title,
-                description: item.description || '',
-                priority: item.priority,
-                type: item.type,
-                status: 'TODO',
-                storyPoints: snapStoryPoints(item.storyPoints),
-                projectId: req.projectId,
-                assigneeId: item.assigneeId || defaultAssigneeId || null,
-                subtasks: {
-                  create: item.subtasks.map((st) => ({ title: typeof st === 'string' ? st : st.title, completed: false }))
-                }
-              },
-              include: { assignee: publicUser, subtasks: true }
-            })
-          );
-        }
-        return out;
-      },
-      { timeout: 20000 }
-    );
-
-    req.app.get('io')?.to(`project:${req.projectId}`).emit('tasks:bulk_created', createdTasks);
-    res.status(201).json({ tasks: createdTasks, autoCreated: true });
+    res.status(201).json(await aiTaskService.approve(req.actor, req.projectId, req.body));
   })
 );
 

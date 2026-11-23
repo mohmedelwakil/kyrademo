@@ -1,54 +1,35 @@
+/**
+ * Kyra — team chat routes.
+ */
 import express from 'express';
 import { z } from 'zod';
-import prisma from '../prisma.js';
 import { asyncHandler, validate } from '../lib/http.js';
-import { publicUser } from '../lib/selects.js';
-import { requireProject, fromParam, requirePermission } from '../middleware/project.js';
+import * as chatService from '../services/chatService.js';
+import { requireProject, requirePermission, fromParam } from '../middleware/project.js';
 
 const router = express.Router();
 
-const listQuery = z.object({
-  limit: z.coerce.number().int().min(1).max(500).default(100)
-});
+const listQuery = z.object({ limit: z.coerce.number().int().min(1).max(500).default(100) });
+const postSchema = z.object({ message: z.string().trim().min(1).max(4000) });
 
-const postSchema = z.object({
-  message: z.string().trim().min(1).max(4000)
-});
+const member = requireProject(fromParam('projectId'));
 
-// Get chat messages for a project (most recent `limit`, returned oldest → newest)
 router.get(
   '/:projectId',
-  requireProject(fromParam('projectId')),
+  member,
   validate(listQuery, 'query'),
   asyncHandler(async (req, res) => {
-    const messages = await prisma.chatMessage.findMany({
-      where: { projectId: req.projectId },
-      orderBy: { createdAt: 'desc' },
-      take: req.query.limit,
-      include: { user: publicUser }
-    });
-    res.json(messages.reverse());
+    res.json(await chatService.list(req.projectId, req.query.limit));
   })
 );
 
-// Post a chat message — author is always the authenticated user
 router.post(
   '/:projectId',
-  requireProject(fromParam('projectId')),
+  member,
   requirePermission('chat:post'),
   validate(postSchema),
   asyncHandler(async (req, res) => {
-    const createdMessage = await prisma.chatMessage.create({
-      data: {
-        projectId: req.projectId,
-        userId: req.user.id,
-        message: req.body.message
-      },
-      include: { user: publicUser }
-    });
-
-    req.app.get('io')?.to(`project:${req.projectId}`).emit('chat:message', createdMessage);
-    res.status(201).json(createdMessage);
+    res.status(201).json(await chatService.post(req.actor, req.projectId, req.body.message));
   })
 );
 

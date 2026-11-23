@@ -133,6 +133,22 @@ export function ProjectProvider({ children }) {
   const refreshRef = useRef(refreshProjectData);
   refreshRef.current = refreshProjectData;
 
+  // Position in the project's realtime stream. The server stamps every event
+  // with a per-project sequence number and an id for its own process; a gap in
+  // the sequence, or a new process id, means we missed updates and must refetch
+  // rather than carry on with stale state.
+  const streamRef = useRef({ projectId: null, seq: 0, epoch: null });
+
+  const noteEvent = useCallback((meta) => {
+    if (!meta || typeof meta.seq !== 'number') return;
+    const stream = streamRef.current;
+    if (meta.projectId && meta.projectId !== stream.projectId) return;
+    const missed = stream.epoch !== meta.epoch || meta.seq > stream.seq + 1;
+    stream.seq = Math.max(stream.seq, meta.seq);
+    stream.epoch = meta.epoch;
+    if (missed && stream.seq > 0) refreshRef.current();
+  }, []);
+
   // Role & permission list for the active project (server is the source of truth).
   const refreshPermissions = useCallback(async () => {
     if (!activeProject?.id) return;
@@ -154,13 +170,23 @@ export function ProjectProvider({ children }) {
 
     // Membership-verified room join; re-join + resync after every reconnect so
     // updates missed while offline are never silently lost.
-    const join = () => joinProjectRoom(pid);
-    const onReconnect = (/* recovered */) => {
-      join().then(() => {
-        if (!socket.recovered) refreshRef.current();
-      });
+    streamRef.current = { projectId: pid, seq: 0, epoch: null };
+
+    const join = async (isReconnect) => {
+      const ack = await joinProjectRoom(pid);
+      if (!ack?.ok) return;
+      const stream = streamRef.current;
+      if (stream.projectId !== pid) return;
+      // Anything published while we were away is a gap we cannot replay, so on
+      // reconnect we resync unless socket.io recovered the missed events itself.
+      const missed = stream.epoch !== null && (ack.epoch !== stream.epoch || ack.seq > stream.seq);
+      stream.seq = ack.seq ?? 0;
+      stream.epoch = ack.epoch ?? null;
+      if (isReconnect && missed && !ack.recovered) refreshRef.current();
     };
-    if (socket.connected) join();
+
+    if (socket.connected) join(false);
+    const onReconnect = () => join(true);
     socket.on('connect', onReconnect);
 
     return () => {
@@ -198,45 +224,78 @@ export function ProjectProvider({ children }) {
 
   // Real-time socket event listeners
   useEffect(() => {
-    const handleTaskCreated = (newTask) => {
+    const handleTaskCreated = (newTask, meta) => {
+      noteEvent(meta);
       if (newTask.projectId === activeProject?.id) {
-        setTasks((prev) => [newTask, ...prev]);
+        setTasks((prev) => (prev.some((t) => t.id === newTask.id) ? prev : [newTask, ...prev]));
       }
     };
 
-    const handleTaskUpdated = (updatedTask) => {
+    // Deltas: the payload carries only what changed, with the full task as a
+    // fallback for a client that has never seen this one.
+    const handleTaskUpdated = ({ taskId, changes, task }, meta) => {
+      noteEvent(meta);
       setTasks((prev) =>
-        prev.map((t) => (t.id === updatedTask.id ? updatedTask : t))
+        prev.some((t) => t.id === taskId)
+          ? prev.map((t) => (t.id === taskId ? { ...t, ...changes } : t))
+          : task
+            ? [task, ...prev]
+            : prev
       );
-      if (selectedTask?.id === updatedTask.id) {
-        setSelectedTask(updatedTask);
-      }
+      setSelectedTask((prev) => (prev?.id === taskId ? { ...prev, ...changes } : prev));
     };
 
-    const handleTaskStatusChanged = ({ taskId, status, task }) => {
+    const handleTaskStatusChanged = ({ taskId, status, order, task }, meta) => {
+      noteEvent(meta);
       setTasks((prev) =>
-        prev.map((t) => (t.id === taskId ? (task || { ...t, status }) : t))
+        prev.some((t) => t.id === taskId)
+          ? prev.map((t) => (t.id === taskId ? { ...t, status, ...(order !== undefined ? { order } : {}) } : t))
+          : task
+            ? [task, ...prev]
+            : prev
       );
-      if (selectedTask?.id === taskId) {
-        setSelectedTask((prev) => (prev ? { ...prev, status } : null));
-      }
+      setSelectedTask((prev) => (prev?.id === taskId ? { ...prev, status } : prev));
     };
 
-    const handleTaskDeleted = ({ taskId }) => {
+    const handleTaskDeleted = ({ taskId }, meta) => {
+      noteEvent(meta);
       setTasks((prev) => prev.filter((t) => t.id !== taskId));
-      if (selectedTask?.id === taskId) {
-        setSelectedTask(null);
-      }
+      setSelectedTask((prev) => (prev?.id === taskId ? null : prev));
     };
 
-    const handleBulkCreated = (newTasks) => {
-      setTasks((prev) => [...newTasks, ...prev]);
+    const handleBulkCreated = (newTasks, meta) => {
+      noteEvent(meta);
+      setTasks((prev) => {
+        const known = new Set(prev.map((t) => t.id));
+        return [...newTasks.filter((t) => !known.has(t.id)), ...prev];
+      });
     };
 
-    const handleCommitCreated = (newCommit) => {
+    const handleSubtaskChanged = ({ taskId, subtask }, meta) => {
+      noteEvent(meta);
+      const merge = (t) => {
+        const subtasks = t.subtasks || [];
+        const exists = subtasks.some((s) => s.id === subtask.id);
+        return {
+          ...t,
+          subtasks: exists ? subtasks.map((s) => (s.id === subtask.id ? subtask : s)) : [...subtasks, subtask]
+        };
+      };
+      setTasks((prev) => prev.map((t) => (t.id === taskId ? merge(t) : t)));
+      setSelectedTask((prev) => (prev?.id === taskId ? merge(prev) : prev));
+    };
+
+    const handleSubtaskDeleted = ({ taskId, subtaskId }, meta) => {
+      noteEvent(meta);
+      const drop = (t) => ({ ...t, subtasks: (t.subtasks || []).filter((s) => s.id !== subtaskId) });
+      setTasks((prev) => prev.map((t) => (t.id === taskId ? drop(t) : t)));
+      setSelectedTask((prev) => (prev?.id === taskId ? drop(prev) : prev));
+    };
+
+    const handleCommitCreated = (newCommit, meta) => {
+      noteEvent(meta);
       if (newCommit.projectId === activeProject?.id) {
-        setCommits((prev) => [newCommit, ...prev]);
-        refreshProjectData();
+        setCommits((prev) => (prev.some((c) => c.id === newCommit.id) ? prev : [newCommit, ...prev]));
       }
     };
 
@@ -245,6 +304,8 @@ export function ProjectProvider({ children }) {
     socket.on('task:status_changed', handleTaskStatusChanged);
     socket.on('task:deleted', handleTaskDeleted);
     socket.on('tasks:bulk_created', handleBulkCreated);
+    socket.on('subtask:changed', handleSubtaskChanged);
+    socket.on('subtask:deleted', handleSubtaskDeleted);
     socket.on('commit:created', handleCommitCreated);
 
     return () => {
@@ -253,9 +314,15 @@ export function ProjectProvider({ children }) {
       socket.off('task:status_changed', handleTaskStatusChanged);
       socket.off('task:deleted', handleTaskDeleted);
       socket.off('tasks:bulk_created', handleBulkCreated);
+      socket.off('subtask:changed', handleSubtaskChanged);
+      socket.off('subtask:deleted', handleSubtaskDeleted);
       socket.off('commit:created', handleCommitCreated);
     };
-  }, [activeProject?.id, selectedTask?.id, refreshProjectData]);
+    // Handlers update state functionally, so they do not close over the
+    // selected task or the refresh callback. Keeping those out of the
+    // dependency list stops every listener being torn down and re-attached each
+    // time the user opens a card — which previously dropped events mid-swap.
+  }, [activeProject?.id, noteEvent]);
 
   const openCommitModalWithTask = (task) => {
     setCommitInitialTask(task);

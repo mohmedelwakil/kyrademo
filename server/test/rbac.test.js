@@ -388,7 +388,12 @@ describe('Socket.io authorization', () => {
     const dev = await connect(tokens.dev);
     const stranger = await connect(tokens.dev2);
     assert.ok(dev.ok && stranger.ok);
-    assert.deepEqual(await join(dev.socket, ids.project), { ok: true, role: 'DEVELOPER' });
+    const joined = await join(dev.socket, ids.project);
+    assert.equal(joined.ok, true);
+    assert.equal(joined.role, 'DEVELOPER');
+    // Resync metadata lets a reconnecting client tell whether it missed events.
+    assert.equal(typeof joined.seq, 'number');
+    assert.equal(typeof joined.epoch, 'string');
     const denied = await join(stranger.socket, ids.other);
     assert.equal(denied.ok, false);
     dev.socket.close();
