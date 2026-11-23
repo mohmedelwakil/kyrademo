@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { useProject } from '../../context/ProjectContext';
 import { api } from '../../api';
+import { useProjectPermissions } from '../../features/auth/permissions';
 
 export default function ControlTreeCommitModal({
   isOpen,
@@ -19,14 +20,19 @@ export default function ControlTreeCommitModal({
 }) {
   const {
     activeProject,
-    activeUser,
     tasks,
     repoFiles,
     refreshProjectData,
-    recordCommitFileDetails,
   } = useProject();
 
-  const [branch, setBranch] = useState(initialBranch);
+  // main is protected: only Owners/Admins commit to it. Everyone else commits to
+  // a feature branch (an existing one, or a new name, which the server creates).
+  const canCommitToMain = useProjectPermissions().can('branch:merge-main');
+  const featureBranches = branches.filter((b) => b !== 'main');
+  const defaultBranch = (wanted) =>
+    canCommitToMain || (wanted && wanted !== 'main') ? wanted || 'main' : featureBranches[0] || 'feature/my-work';
+  const [branch, setBranch] = useState(defaultBranch(initialBranch));
+  const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [selectedTaskId, setSelectedTaskId] = useState('');
   const [files, setFiles] = useState([
@@ -36,7 +42,8 @@ export default function ControlTreeCommitModal({
 
   useEffect(() => {
     if (!isOpen) return;
-    setBranch(initialBranch || 'main');
+    setBranch(defaultBranch(initialBranch));
+    setError('');
     setMessage('');
     setSelectedTaskId('');
     const defaultPath =
@@ -87,32 +94,19 @@ export default function ControlTreeCommitModal({
 
     try {
       setIsSubmitting(true);
-      const res = await api.createCommit({
+      setError('');
+      await api.createCommit({
         projectId: activeProject.id,
         message: message.trim(),
-        branch: branch || 'main',
-        authorId: activeUser?.id,
+        branch: branch.trim() || 'main',
         taskId: selectedTaskId || null,
         files: cleanFiles,
         autoResolveTask: false,
       });
-
-      const createdHash = res?.commit?.hash;
-      if (createdHash) {
-        recordCommitFileDetails(
-          createdHash,
-          cleanFiles.map((cf) => ({
-            path: cf.path,
-            name: cf.name,
-            action: cf.action,
-            size: cf.content.length,
-          }))
-        );
-      }
-
       await refreshProjectData();
       onClose();
     } catch (err) {
+      setError(err.message);
       console.error('Failed to add commit to branch:', err);
     } finally {
       setIsSubmitting(false);
@@ -162,17 +156,24 @@ export default function ControlTreeCommitModal({
                 <GitBranch className="h-3.5 w-3.5 text-cyan-600 dark:text-cyan-300" />
                 Target Branch
               </label>
-              <select
+              {/* Pick an existing branch or type a new name; the server creates it. */}
+              <input
+                list="control-tree-branch-options"
                 value={branch}
                 onChange={(e) => setBranch(e.target.value)}
+                placeholder="feature/my-work"
                 className="glass-control w-full rounded-xl px-3 py-2 text-xs font-mono font-semibold focus:outline-none"
-              >
-                {branches.map((b) => (
-                  <option key={b} value={b}>
-                    {b === 'main' ? 'main (Main Branch)' : b}
-                  </option>
+              />
+              <datalist id="control-tree-branch-options">
+                {(canCommitToMain ? branches : featureBranches).map((b) => (
+                  <option key={b} value={b} />
                 ))}
-              </select>
+              </datalist>
+              {!canCommitToMain && branch.trim() === 'main' && (
+                <p className="mt-1 text-[10px] text-slate-600 dark:text-zinc-400">
+                  main is protected — commit to a feature branch and request a merge.
+                </p>
+              )}
             </div>
 
             <div>
@@ -269,6 +270,10 @@ export default function ControlTreeCommitModal({
             </div>
           </div>
 
+          {error && (
+            <p role="alert" className="text-[11px] font-semibold text-rose-700 dark:text-rose-300">{error}</p>
+          )}
+
           <div className="flex justify-end gap-2 pt-2 border-t glass-divider">
             <button
               type="button"
@@ -279,7 +284,7 @@ export default function ControlTreeCommitModal({
             </button>
             <button
               type="submit"
-              disabled={isSubmitting}
+              disabled={isSubmitting || !branch.trim() || (!canCommitToMain && branch.trim() === 'main')}
               className="app-btn-primary rounded-xl px-4 py-2 text-xs"
             >
               <GitCommit className="h-3.5 w-3.5" />

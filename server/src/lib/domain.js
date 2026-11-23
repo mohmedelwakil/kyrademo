@@ -7,7 +7,7 @@
 import { z } from 'zod';
 
 export const SPRINT_STATUSES = ['PLANNED', 'ACTIVE', 'COMPLETED'];
-export const BRANCH_STATUSES = ['ACTIVE', 'MERGED', 'ARCHIVED'];
+export const BRANCH_STATUSES = ['ACTIVE', 'MERGE_REQUESTED', 'MERGED', 'ARCHIVED'];
 export const BLOCKER_SEVERITIES = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'];
 export const BLOCKER_STATUSES = ['OPEN', 'ACKNOWLEDGED', 'RESOLVED'];
 

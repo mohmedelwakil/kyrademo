@@ -75,6 +75,12 @@ export const fromCommit = (param = 'id') => async (req) => {
   return { projectId: commit.projectId, commit };
 };
 
+export const fromBranch = (param = 'id') => async (req) => {
+  const branch = await prisma.branch.findUnique({ where: { id: req.params[param] }, select: { id: true, projectId: true } });
+  if (!branch) throw notFound('Branch not found');
+  return { projectId: branch.projectId, branch };
+};
+
 /**
  * Require the authenticated user to be an ACTIVE member of the resolved project.
  * Returns 404 (not 403) for non-members so project existence is not disclosed.
@@ -91,6 +97,7 @@ export const requireProject = (resolver) => async (req, res, next) => {
     req.actor = { user: req.user, membership };
     if (resolved.task) req.task = resolved.task;
     if (resolved.commit) req.commit = resolved.commit;
+    if (resolved.branch) req.branch = resolved.branch;
     if (resolved.subtask) req.subtask = resolved.subtask;
     next();
   } catch (err) {

@@ -6,19 +6,24 @@
  *    already written is modified;
  *  - the hash is derived from the commit's content (see lib/commitHash.js);
  *  - a commit can only link a task in its own project;
- *  - a linked task auto-resolves only when the author may progress it.
+ *  - the protected trunk only takes commits from Owners/Admins; everyone else
+ *    works on a feature branch and requests a merge;
+ *  - a feature branch's files stay on that branch: only trunk commits (and
+ *    merges into the trunk) change the project's shared files;
+ *  - a linked task moves forward only when the author may progress it — to
+ *    IN_PROGRESS for branch work, to DONE once it lands on the trunk.
  */
 import prisma from '../prisma.js';
 import * as commits from '../repositories/commitRepository.js';
 import * as repoFiles from '../repositories/repoFileRepository.js';
 import { can } from '../lib/roles.js';
-import { badRequest } from '../lib/http.js';
+import { badRequest, forbidden } from '../lib/http.js';
 import { sanitizeRepoPath, basename } from '../lib/paths.js';
 import { generateCommitHash } from '../lib/commitHash.js';
 import { serializeCommit, serializeCommits, serializeBranch } from '../lib/serialize.js';
 import { resolveBranch, commitParent } from './branchService.js';
 import { realtime } from '../realtime/bus.js';
-import { canProgress } from './taskService.js';
+import { canProgress, advanceTask, publishAdvanced } from './taskService.js';
 
 const TASK_KEY_IN_MESSAGE = /#([A-Za-z0-9]+-\d+)/;
 
@@ -73,12 +78,29 @@ export async function create(actor, projectId, input) {
   const result = await prisma.$transaction(
     async (tx) => {
       const { branch, created: branchCreated } = await resolveBranch(tx, projectId, branchName, actor.user.id);
+      if (branch.isProtected && !can(actor.membership.role, 'branch:merge-main')) {
+        throw forbidden(
+          `Only a Project Owner or Admin can commit to '${branch.name}'. Commit to a feature branch and request a merge.`
+        );
+      }
+      if (!branch.isProtected && !['ACTIVE', 'MERGE_REQUESTED'].includes(branch.status)) {
+        throw badRequest(`Branch '${branch.name}' is ${branch.status.toLowerCase()}; create a new branch for further work.`);
+      }
       const parent = await commitParent(tx, branch);
 
       // Read once: used both to label each change CREATED/UPDATED (which feeds
       // the hash) and to write the files, so there is no second lookup.
-      const existing = await repoFiles.findExisting(projectId, normalized.map((f) => f.path), tx);
+      const paths = normalized.map((f) => f.path);
+      const existing = await repoFiles.findExisting(projectId, paths, tx);
       const known = new Set(existing.map((f) => f.path));
+      if (!branch.isProtected && paths.length) {
+        // On a branch, a file the branch itself already created counts as existing.
+        const onBranch = await tx.commitFile.findMany({
+          where: { path: { in: paths }, commit: { branchId: branch.id } },
+          select: { path: true }
+        });
+        onBranch.forEach((f) => known.add(f.path));
+      }
 
       const detailedFiles = normalized.map((file) => {
         const size = file.content ? Buffer.byteLength(file.content, 'utf8') : file.size || 0;
@@ -128,20 +150,33 @@ export async function create(actor, projectId, input) {
         tx
       );
 
-      await repoFiles.saveMany(
-        projectId,
-        normalized.map((f) => ({ ...f, lastCommitHash: hash })),
-        tx,
-        existing
-      );
+      if (normalized.length) {
+        await tx.commitFile.createMany({
+          data: normalized.map((file, i) => ({
+            commitId: commit.id,
+            path: file.path,
+            action: detailedFiles[i].action,
+            size: detailedFiles[i].size,
+            content: file.content ?? null
+          }))
+        });
+      }
+
+      // Isolation: only the trunk's commits change the shared working tree.
+      if (branch.isProtected) {
+        await repoFiles.saveMany(
+          projectId,
+          normalized.map((f) => ({ ...f, lastCommitHash: hash })),
+          tx,
+          existing
+        );
+      }
 
       let updatedTask = null;
       if (mayResolve) {
-        updatedTask = await tx.task.update({
-          where: { id: task.id },
-          data: { status: 'DONE' },
-          include: { assignee: { select: { id: true, name: true, avatar: true, role: true } }, subtasks: true }
-        });
+        updatedTask = await advanceTask(tx, task.id, branch.isProtected ? 'DONE' : 'IN_PROGRESS');
+      }
+      if (updatedTask?.status === 'DONE') {
         await tx.taskComment.create({
           data: {
             taskId: task.id,
@@ -161,14 +196,7 @@ export async function create(actor, projectId, input) {
   if (result.branchCreated) {
     realtime().toProject(projectId, 'branch:created', serializeBranch(result.branch));
   }
-  if (result.updatedTask) {
-    realtime().toProject(projectId, 'task:status_changed', {
-      taskId: result.updatedTask.id,
-      status: 'DONE',
-      task: result.updatedTask,
-      linkedCommit: commit
-    });
-  }
+  if (result.updatedTask) publishAdvanced(projectId, [result.updatedTask], { linkedCommit: commit });
 
   return {
     commit,
@@ -179,6 +207,3 @@ export async function create(actor, projectId, input) {
       : {})
   };
 }
-
-/** Exposed for the AI merge pipeline in a later phase. */
-export const mayAutoResolve = (actor, task) => can(actor.membership.role, 'task:progress:any') || task?.assigneeId === actor.user.id;

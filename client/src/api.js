@@ -137,6 +137,19 @@ export const api = {
   }),
 
   // ── Commits ───────────────────────────────────────────────────────────────
+  // ── Branches ──────────────────────────────────────────────────────────────
+  getBranches: (projectId) => request(`/commits/branches?projectId=${encodeURIComponent(projectId)}`),
+  createBranch: (projectId, name, fromCommitHash) => request('/branches', {
+    method: 'POST',
+    body: JSON.stringify({ projectId, name, ...(fromCommitHash ? { fromCommitHash } : {}) })
+  }),
+  requestMerge: (branchId) => request(`/branches/${branchId}/request-merge`, { method: 'POST' }),
+  // A 409 carries err.details.conflicts: [{ path, mainContent, branchContent }].
+  mergeBranch: (branchId, resolutions = {}) => request(`/branches/${branchId}/merge`, {
+    method: 'POST',
+    body: JSON.stringify({ resolutions })
+  }),
+
   getCommits: (params = {}) => {
     const query = new URLSearchParams(params).toString();
     return request(`/commits${query ? `?${query}` : ''}`);

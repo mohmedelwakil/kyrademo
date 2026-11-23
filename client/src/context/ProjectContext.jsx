@@ -59,10 +59,9 @@ export function ProjectProvider({ children }) {
   const [isMembersModalOpen, setIsMembersModalOpen] = useState(false);
   const [isNewProjectModalOpen, setIsNewProjectModalOpen] = useState(false);
 
-  // Connected local workspace and Control Tree branch metadata (branches move to the server in Phase 5).
   const [connectedWorkspace, setConnectedWorkspace] = useState(null);
-  const [controlTreeBranches, setControlTreeBranches] = useState([]);
-  const [commitFileMetaMap, setCommitFileMetaMap] = useState({});
+  // Branches of the Control Tree, from the server (fork point, base, status).
+  const [branches, setBranches] = useState([]);
 
   const projectId = activeProject?.id ?? null;
 
@@ -93,15 +92,17 @@ export function ProjectProvider({ children }) {
     if (!projectId) return;
     try {
       setLoadingTasks(true);
-      const [tasksData, commitsData, filesData, membersData] = await Promise.all([
+      const [tasksData, commitsData, filesData, membersData, branchesData] = await Promise.all([
         api.getTasks({ projectId }),
         api.getCommits({ projectId }),
         api.getRepoFiles(projectId),
-        api.getProjectMembers(projectId)
+        api.getProjectMembers(projectId),
+        api.getBranches(projectId)
       ]);
 
       setTasks(tasksData);
       setCommits(commitsData);
+      setBranches(branchesData);
 
       // Merge server repo files with any local workspace overlay if present
       let mergedFiles = filesData || [];
@@ -309,6 +310,14 @@ export function ProjectProvider({ children }) {
       }
     };
 
+    const handleBranch = (branch, meta) => {
+      noteEvent(meta);
+      if (branch.projectId !== projectId) return;
+      setBranches((prev) =>
+        prev.some((b) => b.id === branch.id) ? prev.map((b) => (b.id === branch.id ? branch : b)) : [...prev, branch]
+      );
+    };
+
     socket.on('task:created', handleTaskCreated);
     socket.on('task:updated', handleTaskUpdated);
     socket.on('task:status_changed', handleTaskStatusChanged);
@@ -317,8 +326,12 @@ export function ProjectProvider({ children }) {
     socket.on('subtask:changed', handleSubtaskChanged);
     socket.on('subtask:deleted', handleSubtaskDeleted);
     socket.on('commit:created', handleCommitCreated);
+    socket.on('branch:created', handleBranch);
+    socket.on('branch:updated', handleBranch);
 
     return () => {
+      socket.off('branch:created', handleBranch);
+      socket.off('branch:updated', handleBranch);
       socket.off('task:created', handleTaskCreated);
       socket.off('task:updated', handleTaskUpdated);
       socket.off('task:status_changed', handleTaskStatusChanged);
@@ -338,23 +351,47 @@ export function ProjectProvider({ children }) {
     setIsCommitModalOpen(true);
   }, []);
 
-  // Load persisted workspace metadata & branches when project switches
+  // Load persisted workspace metadata when the project switches
   useEffect(() => {
     if (!projectId) return;
     try {
       const ws = localStorage.getItem(`kyra_connected_workspace_${projectId}`);
       setConnectedWorkspace(ws ? JSON.parse(ws) : null);
-
-      const branches = localStorage.getItem(`kyra_branches_${projectId}`);
-      setControlTreeBranches(branches ? JSON.parse(branches) : []);
-
-      const commitMeta = localStorage.getItem(`kyra_commit_details_${projectId}`);
-      setCommitFileMetaMap(commitMeta ? JSON.parse(commitMeta) : {});
     } catch {
       setConnectedWorkspace(null);
-      setControlTreeBranches([]);
-      setCommitFileMetaMap({});
     }
+  }, [projectId]);
+
+  // One-time upload of branches this browser created before branches lived on
+  // the server (until then only this browser could see them). Same rule as the
+  // file links below: refusals are dropped, network failures retried next load.
+  // The per-browser commit-details cache is simply deleted — the server has
+  // always stored those file lists with each commit.
+  useEffect(() => {
+    if (!projectId) return;
+    try {
+      localStorage.removeItem(`kyra_commit_details_${projectId}`);
+    } catch { /* empty */ }
+
+    const key = `kyra_branches_${projectId}`;
+    let legacy = null;
+    try {
+      legacy = JSON.parse(localStorage.getItem(key) || 'null');
+    } catch { /* corrupt entry: treat as absent */ }
+    if (!Array.isArray(legacy) || legacy.length === 0) return;
+    localStorage.removeItem(key);
+
+    Promise.allSettled(legacy.map((b) => api.createBranch(projectId, b.name, b.fromCommitHash))).then((results) => {
+      const retry = legacy.filter((_, i) => {
+        const r = results[i];
+        return r.status === 'rejected' && !(r.reason?.status >= 400 && r.reason?.status < 500);
+      });
+      if (retry.length) {
+        try {
+          localStorage.setItem(key, JSON.stringify(retry));
+        } catch { /* empty */ }
+      }
+    });
   }, [projectId]);
 
   // One-time upload of task-file links this browser stored before they were
@@ -495,38 +532,13 @@ export function ProjectProvider({ children }) {
     else connectTaskToFile(taskId, filePath);
   }, [connectTaskToFile, disconnectTaskFromFile]);
 
-  // Control Tree Branches & Commit File Metadata helpers (move to the server in Phase 5)
-  const createControlBranch = useCallback(({ name, fromCommitHash, fromCommitId }) => {
-    if (!projectId || !name?.trim()) return null;
-    const cleanName = name.trim().replace(/\s+/g, '-');
-    const created = {
-      id: `branch-${Date.now()}`,
-      name: cleanName,
-      fromCommitHash: fromCommitHash || null,
-      fromCommitId: fromCommitId || null,
-      createdAt: new Date().toISOString(),
-    };
-    setControlTreeBranches((prev) => {
-      if (prev.some((b) => b.name.toLowerCase() === cleanName.toLowerCase())) return prev;
-      const next = [...prev, created];
-      try {
-        localStorage.setItem(`kyra_branches_${projectId}`, JSON.stringify(next));
-      } catch { /* empty */ }
-      return next;
-    });
-    return created;
-  }, [projectId]);
-
-  const recordCommitFileDetails = useCallback((commitHash, detailedFiles) => {
-    if (!projectId || !commitHash || !Array.isArray(detailedFiles)) return;
-    setCommitFileMetaMap((prev) => {
-      const next = { ...prev, [commitHash]: detailedFiles };
-      try {
-        localStorage.setItem(`kyra_commit_details_${projectId}`, JSON.stringify(next));
-      } catch { /* empty */ }
-      return next;
-    });
-  }, [projectId]);
+  // The server broadcasts branch changes to the room; applying the response too
+  // keeps the caller's view right even if its socket is briefly disconnected.
+  const upsertBranch = useCallback((branch) => {
+    setBranches((prev) =>
+      prev.some((b) => b.id === branch.id) ? prev.map((b) => (b.id === branch.id ? branch : b)) : [...prev, branch]
+    );
+  }, []);
 
   // ── Context values (memoised so unchanged slices keep their identity) ─────
   const workspace = useMemo(
@@ -547,8 +559,8 @@ export function ProjectProvider({ children }) {
   // Board filters live here rather than in the UI slice: the board is their only
   // reader, and keeping them in UI made every modal toggle re-render the board.
   const board = useMemo(
-    () => ({ tasks, loadingTasks, commits, repoFiles, taskFileLinks, controlTreeBranches, commitFileMetaMap, filters }),
-    [tasks, loadingTasks, commits, repoFiles, taskFileLinks, controlTreeBranches, commitFileMetaMap, filters]
+    () => ({ tasks, loadingTasks, commits, repoFiles, taskFileLinks, branches, filters }),
+    [tasks, loadingTasks, commits, repoFiles, taskFileLinks, branches, filters]
   );
 
   const ui = useMemo(
@@ -592,8 +604,7 @@ export function ProjectProvider({ children }) {
       connectTaskToFile,
       disconnectTaskFromFile,
       toggleTaskFileLink,
-      createControlBranch,
-      recordCommitFileDetails
+      upsertBranch
     }),
     [
       openCommitModalWithTask,
@@ -605,8 +616,7 @@ export function ProjectProvider({ children }) {
       connectTaskToFile,
       disconnectTaskFromFile,
       toggleTaskFileLink,
-      createControlBranch,
-      recordCommitFileDetails
+      upsertBranch
     ]
   );
 

@@ -189,7 +189,7 @@ model Branch {
 
   /// Protected branches (the trunk) may only be merged into by Owners/Admins.
   isProtected Boolean @default(false)
-  /// ACTIVE | MERGED | ARCHIVED
+  /// ACTIVE | MERGE_REQUESTED | MERGED | ARCHIVED
   status      String  @default("ACTIVE")
   mergedAt    DateTime?
 
@@ -218,6 +218,15 @@ model Commit {
   parent   Commit?  @relation("CommitHistory", fields: [parentId], references: [id], onDelete: SetNull)
   children Commit[] @relation("CommitHistory")
 
+  /// Second parent, set only on a merge commit: the tip of the branch that was merged in.
+  mergeParentId String?
+  mergeParent   Commit?  @relation("CommitMerge", fields: [mergeParentId], references: [id], onDelete: SetNull)
+  mergedInto    Commit[] @relation("CommitMerge")
+
+  /// What this commit changed. Content is stored per commit so a feature
+  /// branch's work stays isolated until it is merged into the trunk.
+  files CommitFile[]
+
   /// Branches cut from this commit.
   forkedBranches Branch[] @relation("BranchForkPoint")
 
@@ -238,8 +247,24 @@ model Commit {
   @@index([projectId, createdAt])
   @@index([branchId, createdAt])
   @@index([parentId])
+  @@index([mergeParentId])
   @@index([taskId])
   @@index([authorId])
+}
+
+/// One file changed by a commit.
+model CommitFile {
+  id       String @id @default(uuid())
+  commitId String
+  commit   Commit @relation(fields: [commitId], references: [id], onDelete: Cascade)
+  path     String
+  /// CREATED | UPDATED | MODIFIED
+  action   String
+  size     Int    @default(0)
+  /// null for commits recorded before Phase 5, which kept only file names.
+  content  String?
+
+  @@index([commitId])
 }
 
 model RepoFile {

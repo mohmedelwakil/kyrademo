@@ -12,13 +12,9 @@ import {
   User,
 } from 'lucide-react';
 
-export function resolveCommitNodeFiles(commit, commitFileMetaMap = {}) {
+/** The files a commit changed, from the list the server stores with every commit. */
+export function resolveCommitNodeFiles(commit) {
   if (!commit) return [];
-
-  const cached = commitFileMetaMap?.[commit.hash];
-  if (Array.isArray(cached) && cached.length > 0) {
-    return cached;
-  }
 
   if (commit.diffSummary) {
     try {
@@ -63,11 +59,10 @@ const ACTION_BADGE = {
 
 export default function ControlTreeNodePanel({
   commit,
-  commitFileMetaMap = {},
   onClose,
   onOpenTask,
 }) {
-  const workFiles = resolveCommitNodeFiles(commit, commitFileMetaMap);
+  const workFiles = resolveCommitNodeFiles(commit);
 
   return (
     <AnimatePresence>

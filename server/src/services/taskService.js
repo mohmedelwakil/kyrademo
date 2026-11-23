@@ -236,3 +236,33 @@ export async function unlinkFile(actor, task, rawPath) {
   await prisma.taskFileLink.deleteMany({ where: { taskId: task.id, path: sanitizeRepoPath(rawPath) } });
   return publishFileLinks(task);
 }
+
+// ── Moving tasks forward from version-control events ────────────────────────
+
+const STATUS_ORDER = ['TODO', 'IN_PROGRESS', 'REVIEW', 'DONE'];
+
+/**
+ * Move a task forward to `status`, never backwards.
+ *
+ * The check is in the UPDATE's WHERE clause rather than a read-then-write, so
+ * two commits landing at once cannot regress a task or apply the same move
+ * twice. Returns the task if it moved, null if it was already there or beyond.
+ */
+export async function advanceTask(tx, taskId, status) {
+  const earlier = STATUS_ORDER.slice(0, STATUS_ORDER.indexOf(status));
+  const { count } = await tx.task.updateMany({ where: { id: taskId, status: { in: earlier } }, data: { status } });
+  return count ? tx.task.findUnique({ where: { id: taskId }, include: tasks.taskInclude }) : null;
+}
+
+/** One broadcast per task that actually moved; none for no-ops. */
+export function publishAdvanced(projectId, movedTasks, extra = {}) {
+  for (const task of movedTasks) {
+    realtime().toProject(projectId, 'task:status_changed', {
+      taskId: task.id,
+      status: task.status,
+      order: task.order,
+      task: serializeTask(task),
+      ...extra
+    });
+  }
+}

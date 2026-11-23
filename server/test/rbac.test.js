@@ -244,7 +244,7 @@ describe('DEVELOPER is denied admin actions (403)', () => {
   test('commit to another dev’s task does not auto-resolve it', async () => {
     const res = await api('POST', '/commits', {
       token: t(),
-      body: { projectId: ids.project, message: 'touch #RBAC-102', files: [{ path: 'src/a.js', content: 'x' }] }
+      body: { projectId: ids.project, branch: 'feature/dev-work', message: 'touch #RBAC-102', files: [{ path: 'src/a.js', content: 'x' }] }
     });
     assert.equal(res.status, 201);
     assert.equal(res.body.taskResolved, false);

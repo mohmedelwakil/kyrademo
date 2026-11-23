@@ -167,7 +167,11 @@ Project-scoped endpoints additionally require an **active membership** in that p
 | `PUT` | `/api/tasks/:id/status` | Developer on own task · Admin on any |
 | `POST` | `/api/tasks/:id/comments` | Developer |
 | `POST`/`PUT`/`DELETE` | subtasks | Developer on own task · Admin on any |
-| `GET`/`POST` | `/api/commits` | Viewer / Developer (auto-resolve only for assignee or Admin) |
+| `GET`/`POST` | `/api/commits` | Viewer / Developer on feature branches · Admin on `main` |
+| `GET` | `/api/commits/branches?projectId=…` | Viewer |
+| `POST` | `/api/branches` | Developer (fork from any commit) |
+| `POST` | `/api/branches/:id/request-merge` | Developer (notifies admins) |
+| `POST` | `/api/branches/:id/merge` | Admin (409 with both versions on conflict) |
 | `GET`/`POST`/`DELETE` | `/api/repo/:projectId/…` | Viewer / Developer (`import` with `replace`: Admin) |
 | `GET`/`POST` | `/api/chat/:projectId` | Viewer |
 | `POST` | `/api/ai/breakdown` | Developer (preview only, never writes) |
@@ -180,7 +184,7 @@ Project-scoped endpoints additionally require an **active membership** in that p
 | `Project` / `ProjectMember` | Workspaces and the roles that govern them |
 | `Sprint` | Time-boxed iterations; `Task.sprintId` is null for backlog items |
 | `Task` / `Subtask` / `TaskComment` | Work items on the board |
-| `Branch` / `Commit` | Version history as a DAG — see below |
+| `Branch` / `Commit` / `CommitFile` | Version history as a DAG, with each commit's file contents — see below |
 | `TaskFileLink` | Spatial task-to-file coupling (the cyan wires) |
 | `RepoFile` | Ingested workspace files, unique per `(projectId, path)` |
 | `Blocker` / `Notification` | Impediment reporting and its alerts |
@@ -203,6 +207,18 @@ real enums unchanged on PostgreSQL.
   randomising it (`src/lib/commitHash.js`).
 - History is **append-only**. Commits are added at a branch tip and never
   rewritten — including the shorter hashes created before this scheme existed.
+- `main` is **protected**: only Owners/Admins commit to it. Developers work on
+  feature branches (committing from a task card puts the work on `task/<KEY>`)
+  and request a merge, which notifies the admins.
+- Feature branches are **isolated**: each commit stores its own file contents
+  (`CommitFile`), and only trunk commits or merges change the shared
+  Repository view.
+- **Merging** creates a merge commit with two parents. If the trunk changed a
+  file after the branch diverged and the two versions differ, the merge stops
+  with both versions; an admin chooses one per file in the review dialog, and
+  nothing is written until every conflict has a decision.
+- Linked tasks move with the code, and only forward: a branch commit moves a
+  task to In Progress, a merge request to Review, and landing on `main` to Done.
 
 ### 🔐 Roles & security model
 

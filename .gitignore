@@ -24,3 +24,5 @@ test-realtime.db
 test-realtime.db-journal
 perf.db
 seedtest.db
+test-branching.db
+test-branching.db-journal

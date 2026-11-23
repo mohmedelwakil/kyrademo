@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { useProject } from '../../context/ProjectContext';
 import { api } from '../../api';
+import { useProjectPermissions } from '../../features/auth/permissions';
 
 export default function CommitModal() {
   const {
@@ -26,6 +27,8 @@ export default function CommitModal() {
   const [filePath, setFilePath] = useState('src/components/Feature.jsx');
   const [fileContent, setFileContent] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState('');
+  const { can } = useProjectPermissions();
   const [isSuggestingMessage, setIsSuggestingMessage] = useState(false);
 
   useEffect(() => {
@@ -84,9 +87,15 @@ export default function CommitModal() {
     }
   };
 
+  // main is protected: Owners/Admins commit to it directly; everyone else works
+  // on a branch per task and requests a merge from the Control Tree.
+  const selectedKey = tasks.find((t) => t.id === selectedTaskId)?.key;
+  const targetBranch = can('branch:merge-main') ? 'main' : `task/${selectedKey || 'general'}`;
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!message.trim() || !activeProject) return;
+    setError('');
 
     try {
       setIsSubmitting(true);
@@ -102,7 +111,7 @@ export default function CommitModal() {
       const res = await api.createCommit({
         projectId: activeProject.id,
         message: message.trim(),
-        authorId: activeUser?.id,
+        branch: targetBranch,
         taskId: selectedTaskId || null,
         files: filesToCommit,
         autoResolveTask: autoResolve
@@ -120,6 +129,7 @@ export default function CommitModal() {
       refreshProjectData();
       setIsCommitModalOpen(false);
     } catch (err) {
+      setError(err.message);
       console.error('Failed to commit code:', err);
     } finally {
       setIsSubmitting(false);
@@ -254,8 +264,12 @@ export default function CommitModal() {
 
           <div className="flex items-center justify-between text-xs text-slate-600 dark:text-zinc-400 pt-2 border-t glass-divider">
             <span>Author: <strong className="text-slate-900 dark:text-zinc-100">{activeUser?.name || 'Developer'}</strong></span>
-            <span>Branch: <code className="text-kyra-800 dark:text-sky-300 font-bold">main</code></span>
+            <span>Branch: <code className="text-kyra-800 dark:text-sky-300 font-bold">{targetBranch}</code></span>
           </div>
+
+          {error && (
+            <p role="alert" className="text-[11px] font-semibold text-rose-700 dark:text-rose-300">{error}</p>
+          )}
 
           <div className="pt-3 border-t glass-divider flex items-center justify-end gap-2.5">
             <button

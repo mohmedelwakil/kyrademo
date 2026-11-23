@@ -21,7 +21,7 @@ const MAX_LENGTH = 64;
  * Key order is fixed here, and files are sorted, so the digest never depends on
  * object key order or the order files arrived in the request.
  */
-function canonicalPayload({ projectId, branchName, parentHash, message, authorId, timestamp, files }) {
+function canonicalPayload({ projectId, branchName, parentHash, mergeParentHash, message, authorId, timestamp, files }) {
   const normalizedFiles = (files || [])
     .map((f) => ({ path: f.path, action: f.action, size: Number(f.size) || 0 }))
     .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
@@ -31,6 +31,8 @@ function canonicalPayload({ projectId, branchName, parentHash, message, authorId
     projectId,
     branch: branchName,
     parent: parentHash || null,
+    // Only merge commits carry this key, so every other commit's digest is unchanged.
+    ...(mergeParentHash ? { merge: mergeParentHash } : {}),
     author: authorId || null,
     message,
     timestamp: new Date(timestamp).toISOString(),

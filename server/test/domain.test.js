@@ -194,7 +194,7 @@ describe('commit hashes are content-addressed', () => {
 
   test('a real commit stores a content-addressed hash matching its content', async () => {
     const res = await api('POST', '/commits', {
-      token: tokens.dev,
+      token: tokens.owner, // main is protected: only Owners/Admins commit to it
       body: {
         projectId: ids.project,
         message: 'feat: first real commit',
@@ -213,7 +213,7 @@ describe('commit hashes are content-addressed', () => {
       branchName: 'main',
       parentHash: null,
       message: 'feat: first real commit',
-      authorId: ids.dev,
+      authorId: ids.owner,
       timestamp: row.createdAt,
       files: JSON.parse(row.diffSummary).detailedFiles
     });
@@ -225,7 +225,7 @@ describe('commit hashes are content-addressed', () => {
 describe('history is an append-only DAG', () => {
   test('the next commit chains to the previous tip', async () => {
     const res = await api('POST', '/commits', {
-      token: tokens.dev,
+      token: tokens.owner,
       body: { projectId: ids.project, message: 'feat: second', files: [{ path: 'src/b.js', content: 'const b = 2;' }] }
     });
     assert.equal(res.status, 201, res.text);
@@ -261,7 +261,7 @@ describe('history is an append-only DAG', () => {
   test('existing commits are never rewritten by later commits', async () => {
     const first = await prisma.commit.findFirst({ where: { hash: ids.firstCommitHash } });
     await api('POST', '/commits', {
-      token: tokens.dev,
+      token: tokens.owner,
       body: { projectId: ids.project, message: 'feat: later', files: [{ path: 'src/d.js', content: 'd' }] }
     });
     const after = await prisma.commit.findFirst({ where: { hash: ids.firstCommitHash } });

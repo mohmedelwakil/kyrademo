@@ -15,7 +15,7 @@ export const badRequest = (msg, details) => new HttpError(400, msg, details);
 export const unauthorized = (msg = 'Unauthorized') => new HttpError(401, msg);
 export const forbidden = (msg = 'Forbidden: insufficient project permissions') => new HttpError(403, msg);
 export const notFound = (msg = 'Not found') => new HttpError(404, msg);
-export const conflict = (msg) => new HttpError(409, msg);
+export const conflict = (msg, details) => new HttpError(409, msg, details);
 
 /** Wrap an async handler so rejections reach the central error handler. */
 export const asyncHandler = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);

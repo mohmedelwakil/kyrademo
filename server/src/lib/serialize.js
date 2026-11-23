@@ -10,7 +10,8 @@
 /** Prisma selection that gives serializeCommit everything it needs. */
 export const commitRelations = {
   branch: { select: { id: true, name: true, isProtected: true } },
-  parent: { select: { hash: true } }
+  parent: { select: { hash: true } },
+  mergeParent: { select: { hash: true } }
 };
 
 /**
@@ -30,6 +31,10 @@ export function serializeCommit(commit) {
   if ('parent' in out) {
     out.parentHash = out.parent?.hash ?? null;
     delete out.parent;
+  }
+  if ('mergeParent' in out) {
+    out.mergeParentHash = out.mergeParent?.hash ?? null;
+    delete out.mergeParent;
   }
   return out;
 }
