@@ -1,4 +1,7 @@
 import crypto from 'crypto';
+import { config } from '../config/index.js';
+
+const escapeHtml = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 /**
  * Service to simulate and handle project invitation emails.
@@ -12,11 +15,20 @@ export const emailService = {
     return crypto.randomBytes(24).toString('hex');
   },
 
+  buildInviteUrl(inviteToken, projectKey, toEmail) {
+    const url = new URL('/', config.publicAppUrl);
+    if (inviteToken) url.searchParams.set('invite', inviteToken);
+    url.searchParams.set('project', projectKey);
+    url.searchParams.set('email', toEmail);
+    return url.toString();
+  },
+
   /**
    * Send or simulate sending project invitation email
    */
   async sendProjectInviteEmail({ toEmail, inviterName = 'Project Admin', projectTitle, projectKey, role = 'Developer', inviteToken }) {
-    const inviteUrl = `http://localhost:5000/?invite=${inviteToken}&project=${projectKey}&email=${encodeURIComponent(toEmail)}`;
+    const inviteUrl = this.buildInviteUrl(inviteToken, projectKey, toEmail);
+    const safe = { projectKey: escapeHtml(projectKey), projectTitle: escapeHtml(projectTitle), inviterName: escapeHtml(inviterName), role: escapeHtml(role), inviteUrl: escapeHtml(inviteUrl) };
 
     const htmlContent = `
 <!DOCTYPE html>
@@ -39,27 +51,27 @@ export const emailService = {
 <body>
   <div class="card">
     <div class="header">
-      <h1>DevOrbit Project Invitation</h1>
+      <h1>Kyra Project Invitation</h1>
       <p>Agile Project Management & Git Hub for High-Performing Teams</p>
     </div>
     <div class="body">
-      <span class="project-pill">${projectKey} &bull; ${projectTitle}</span>
+      <span class="project-pill">${safe.projectKey} &bull; ${safe.projectTitle}</span>
       <h2 style="margin: 0 0 12px 0; font-size: 18px; color: #ffffff;">You've been invited to join the project!</h2>
       <p style="font-size: 14px; line-height: 1.6; color: #94a3b8; margin: 0 0 16px 0;">
-        <strong>${inviterName}</strong> has invited you to collaborate on <strong>${projectTitle}</strong> on DevOrbit.
+        <strong>${safe.inviterName}</strong> has invited you to collaborate on <strong>${safe.projectTitle}</strong> on Kyra.
       </p>
       <p style="font-size: 13px; color: #94a3b8; margin: 0 0 20px 0;">
-        Assigned Role: <span class="role-badge">${role}</span>
+        Assigned Role: <span class="role-badge">${safe.role}</span>
       </p>
       <div style="text-align: center;">
-        <a href="${inviteUrl}" class="btn">Accept Invitation & Join Project</a>
+        <a href="${safe.inviteUrl}" class="btn">Accept Invitation & Join Project</a>
       </div>
       <p style="font-size: 11px; color: #64748b; margin-top: 28px; word-break: break-all;">
-        Direct link: <a href="${inviteUrl}" style="color: #38bdf8;">${inviteUrl}</a>
+        Direct link: <a href="${safe.inviteUrl}" style="color: #38bdf8;">${safe.inviteUrl}</a>
       </p>
     </div>
     <div class="footer">
-      Sent by DevOrbit &bull; Intelligent Project & Code Workspace
+      Sent by Kyra &bull; Intelligent Project & Code Workspace
     </div>
   </div>
 </body>

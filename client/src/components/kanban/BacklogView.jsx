@@ -18,6 +18,8 @@ import {
 } from 'lucide-react';
 import { useProject } from '../../context/ProjectContext';
 import { api } from '../../api';
+import { useProjectPermissions } from '../../features/auth/permissions';
+import { AdminOnlyHint } from '../../features/auth/Can';
 
 export default function BacklogView() {
   const {
@@ -28,6 +30,9 @@ export default function BacklogView() {
     setIsAiGeneratorOpen,
     refreshProjectData
   } = useProject();
+  const { can } = useProjectPermissions();
+  const canManageSprint = can('sprint:manage');
+  const canCreateTask = can('task:create');
 
   const [quickTitle, setQuickTitle] = useState('');
   const [quickType, setQuickType] = useState('STORY');
@@ -138,6 +143,7 @@ export default function BacklogView() {
             <Sparkles className="h-3.5 w-3.5 text-kyra-600 dark:text-sky-400" />
             <span>AI Plan Feature</span>
           </button>
+          {canCreateTask && (
           <button
             onClick={() => setIsCreateTaskModalOpen(true)}
             className="app-btn-primary rounded-xl px-3.5 py-2 text-xs"
@@ -145,6 +151,7 @@ export default function BacklogView() {
             <Plus className="h-3.5 w-3.5" />
             <span>New Issue</span>
           </button>
+          )}
         </div>
       </div>
 
@@ -174,7 +181,9 @@ export default function BacklogView() {
               {totalSprintPoints} pts
             </span>
 
-            {activeSprintTasks.length > 0 && (
+            {!canManageSprint && <AdminOnlyHint label="Sprint control: admins only" />}
+
+            {canManageSprint && activeSprintTasks.length > 0 && (
               <button
                 onClick={handleCompleteSprint}
                 disabled={isCompletingSprint}
@@ -186,7 +195,7 @@ export default function BacklogView() {
               </button>
             )}
 
-            {activeSprintTasks.length === 0 && todoTasks.length > 0 && (
+            {canManageSprint && activeSprintTasks.length === 0 && todoTasks.length > 0 && (
               <button
                 onClick={handleStartSprintWithTopBacklog}
                 className="app-btn-primary rounded-xl px-3.5 py-1.5 text-xs"
@@ -271,6 +280,7 @@ export default function BacklogView() {
           </div>
         </div>
 
+        {canCreateTask && (
         <form onSubmit={handleQuickAdd} className="flex flex-wrap items-center gap-2 mb-4">
           <select
             value={quickType}
@@ -299,6 +309,7 @@ export default function BacklogView() {
             Add
           </button>
         </form>
+        )}
 
         <div className="space-y-2">
           {todoTasks.map((task) => {
@@ -330,6 +341,7 @@ export default function BacklogView() {
                   <span className="glass-subpanel rounded px-1.5 py-0.5 font-mono text-slate-700 dark:text-zinc-300">
                     {task.storyPoints || 3}p
                   </span>
+                  {canManageSprint && (
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
@@ -340,6 +352,7 @@ export default function BacklogView() {
                     <span>Start Sprint</span>
                     <ArrowUpRight className="h-3 w-3" />
                   </button>
+                  )}
                 </div>
               </div>
             );

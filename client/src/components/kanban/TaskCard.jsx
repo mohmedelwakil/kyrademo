@@ -193,7 +193,7 @@ const CARD_CONTENT = (
             <Maximize2 className="h-3 w-3" />
           </button>
 
-          {nextStatus && (
+          {nextStatus && onStatusChange && (
             <button
               onPointerDown={(e) => e.stopPropagation()}
               onClick={(e) => {

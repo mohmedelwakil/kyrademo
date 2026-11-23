@@ -1,6 +1,9 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { api } from '../api';
-import { socket } from '../socket';
+import { socket, joinProjectRoom } from '../socket';
+import { useAuth } from './AuthContext';
+
+const EMPTY_PERMISSIONS = Object.freeze({ projectId: null, role: null, permissions: [], loading: true });
 
 const ProjectContext = createContext(null);
 
@@ -10,7 +13,9 @@ export function ProjectProvider({ children }) {
   const [loadingProjects, setLoadingProjects] = useState(true);
 
   const [users, setUsers] = useState([]);
-  const [activeUser, setActiveUser] = useState(null);
+  // The acting user is ALWAYS the authenticated user (previously defaulted to users[0]).
+  const { user: activeUser } = useAuth();
+  const [projectPermissions, setProjectPermissions] = useState(EMPTY_PERMISSIONS);
 
   const [tasks, setTasks] = useState([]);
   const [loadingTasks, setLoadingTasks] = useState(false);
@@ -53,9 +58,6 @@ export function ProjectProvider({ children }) {
       ]);
 
       setUsers(usersData);
-      if (usersData.length > 0) {
-        setActiveUser(usersData[0]); // Default to first user (e.g. Alex Chen)
-      }
 
       setProjects(projectsData);
       if (projectsData.length > 0) {
@@ -127,18 +129,72 @@ export function ProjectProvider({ children }) {
     }
   };
 
-  useEffect(() => {
-    if (activeProject?.id) {
-      refreshProjectData();
+  // Latest refresh fn without re-subscribing socket handlers on every change.
+  const refreshRef = useRef(refreshProjectData);
+  refreshRef.current = refreshProjectData;
 
-      // Join socket room
-      socket.emit('join:project', activeProject.id);
-
-      return () => {
-        socket.emit('leave:project', activeProject.id);
-      };
+  // Role & permission list for the active project (server is the source of truth).
+  const refreshPermissions = useCallback(async () => {
+    if (!activeProject?.id) return;
+    const pid = activeProject.id;
+    try {
+      const data = await api.getProjectPermissions(pid);
+      setProjectPermissions({ ...data, loading: false });
+    } catch {
+      setProjectPermissions({ projectId: pid, role: null, permissions: [], loading: false });
     }
-  }, [activeProject?.id, refreshProjectData]);
+  }, [activeProject?.id]);
+
+  useEffect(() => {
+    if (!activeProject?.id) return undefined;
+    const pid = activeProject.id;
+    setProjectPermissions({ ...EMPTY_PERMISSIONS, projectId: pid });
+    refreshProjectData();
+    refreshPermissions();
+
+    // Membership-verified room join; re-join + resync after every reconnect so
+    // updates missed while offline are never silently lost.
+    const join = () => joinProjectRoom(pid);
+    const onReconnect = (/* recovered */) => {
+      join().then(() => {
+        if (!socket.recovered) refreshRef.current();
+      });
+    };
+    if (socket.connected) join();
+    socket.on('connect', onReconnect);
+
+    return () => {
+      socket.off('connect', onReconnect);
+      socket.emit('leave:project', pid);
+    };
+  }, [activeProject?.id, refreshProjectData, refreshPermissions]);
+
+  // Membership / role changes pushed by the server
+  useEffect(() => {
+    const onRoleChanged = (member) => {
+      setProjectMembers((prev) => prev.map((m) => (m.id === member.id ? { ...m, ...member } : m)));
+      if (member.userId && member.userId === activeUser?.id) refreshPermissions();
+    };
+    const onMemberAdded = (member) => {
+      setProjectMembers((prev) => (prev.some((m) => m.id === member.id) ? prev : [...prev, member]));
+    };
+    const onMemberRemoved = ({ memberId, userId }) => {
+      setProjectMembers((prev) => prev.filter((m) => m.id !== memberId));
+      if (userId && userId === activeUser?.id) {
+        // We were removed: drop the project locally.
+        setProjects((prev) => prev.filter((p) => p.id !== activeProject?.id));
+        setActiveProject(null);
+      }
+    };
+    socket.on('member:role_changed', onRoleChanged);
+    socket.on('member:added', onMemberAdded);
+    socket.on('member:removed', onMemberRemoved);
+    return () => {
+      socket.off('member:role_changed', onRoleChanged);
+      socket.off('member:added', onMemberAdded);
+      socket.off('member:removed', onMemberRemoved);
+    };
+  }, [activeUser?.id, activeProject?.id, refreshPermissions]);
 
   // Real-time socket event listeners
   useEffect(() => {
@@ -387,7 +443,8 @@ export function ProjectProvider({ children }) {
     users,
     setUsers,
     activeUser,
-    setActiveUser,
+    projectPermissions,
+    refreshPermissions,
     tasks,
     setTasks,
     loadingTasks,

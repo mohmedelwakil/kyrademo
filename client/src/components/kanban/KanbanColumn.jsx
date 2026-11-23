@@ -87,6 +87,7 @@ export default function KanbanColumn({
           <span className="text-[11px] font-mono text-slate-600 dark:text-zinc-400 font-medium" title="Total Story Points">
             {totalPoints} pts
           </span>
+          {onCreateTask && (
           <button
             onClick={onCreateTask}
             className="rounded-lg p-1 text-slate-600 dark:text-zinc-400 glass-hover hover:text-slate-900 dark:hover:text-white transition-all active:scale-90"
@@ -94,6 +95,7 @@ export default function KanbanColumn({
           >
             <Plus className="h-3.5 w-3.5" />
           </button>
+          )}
         </div>
       </div>
 

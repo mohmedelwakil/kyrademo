@@ -16,7 +16,10 @@ import { useProject } from '../../context/ProjectContext';
 import { useAuth } from '../../context/AuthContext';
 import { api } from '../../api';
 
-const ROLES = ['Lead', 'Developer', 'Designer', 'QA Engineer', 'Product Owner', 'Viewer'];
+import { useProjectPermissions, ROLE_LABELS, normalizeRole } from '../../features/auth/permissions';
+import { AdminOnlyHint } from '../../features/auth/Can';
+
+const ROLE_FILTERS = ['OWNER', 'ADMIN', 'DEVELOPER', 'VIEWER'];
 
 export default function ProjectMembersView() {
   const {
@@ -27,10 +30,15 @@ export default function ProjectMembersView() {
     tasks
   } = useProject();
   const { user: currentUser } = useAuth();
+  const perms = useProjectPermissions();
+  const canManage = perms.can('members:manage');
+  // Admins cannot modify Owners; only Owners can grant Owner.
+  const canEditMember = (m) => canManage && (normalizeRole(m.role) !== 'OWNER' || perms.role === 'OWNER');
+  const roleOptionDisabled = (r) => r === 'OWNER' && perms.role !== 'OWNER';
 
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
-  const [role, setRole] = useState('Developer');
+  const [role, setRole] = useState('DEVELOPER');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [inviteSuccess, setInviteSuccess] = useState(null);
   const [copiedLink, setCopiedLink] = useState(false);
@@ -42,7 +50,7 @@ export default function ProjectMembersView() {
 
   const handleSendInvite = async (e) => {
     e.preventDefault();
-    if (!email.trim() || !email.includes('@')) {
+    if (!email.trim()) {
       setActionError('Please enter a valid email address');
       return;
     }
@@ -51,7 +59,8 @@ export default function ProjectMembersView() {
       setIsSubmitting(true);
       setActionError('');
       const res = await api.addProjectMember(activeProject.id, {
-        email: email.trim().toLowerCase(),
+        // Invite by email, or by a registered user's unique User ID
+        ...(email.includes('@') ? { email: email.trim().toLowerCase() } : { userId: email.trim() }),
         role,
         name: name.trim(),
         inviterName: currentUser?.name || 'Project Admin'
@@ -60,7 +69,7 @@ export default function ProjectMembersView() {
       setInviteSuccess(res);
       setEmail('');
       setName('');
-      setRole('Developer');
+      setRole('DEVELOPER');
       refreshMembers();
     } catch (err) {
       setActionError(err.message || 'Failed to send invite');
@@ -114,7 +123,7 @@ export default function ProjectMembersView() {
     const matchesSearch =
       member.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       member.email.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesRole = roleFilter === 'ALL' || member.role === roleFilter;
+    const matchesRole = roleFilter === 'ALL' || (member.projectRole || normalizeRole(member.role)) === roleFilter;
     const matchesStatus = statusFilter === 'ALL' || member.status === statusFilter;
     return matchesSearch && matchesRole && matchesStatus;
   });
@@ -224,6 +233,7 @@ export default function ProjectMembersView() {
           </div>
         </div>
 
+        {canManage ? (
         <form onSubmit={handleSendInvite} className="space-y-3">
           <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
             <div className="sm:col-span-4">
@@ -231,9 +241,9 @@ export default function ProjectMembersView() {
                 Collaborator Email <span className="text-kyra-700 dark:text-sky-400">*</span>
               </label>
               <input
-                type="email"
+                type="text"
                 required
-                placeholder="colleague@university.edu"
+                placeholder="Email or User ID"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className="app-input py-2.5 text-xs"
@@ -262,9 +272,9 @@ export default function ProjectMembersView() {
                 onChange={(e) => setRole(e.target.value)}
                 className="glass-control w-full rounded-xl px-3.5 py-2.5 text-xs focus:outline-none font-medium"
               >
-                {ROLES.map((r) => (
-                  <option key={r} value={r}>
-                    {r}
+                {ROLE_FILTERS.map((r) => (
+                  <option key={r} value={r} disabled={roleOptionDisabled(r)}>
+                    {ROLE_LABELS[r]}
                   </option>
                 ))}
               </select>
@@ -316,6 +326,9 @@ export default function ProjectMembersView() {
             </div>
           )}
         </form>
+        ) : (
+          <div className="py-2"><AdminOnlyHint label="Only Owners & Admins can invite members" /></div>
+        )}
       </div>
 
       <div className="space-y-4">
@@ -340,9 +353,9 @@ export default function ProjectMembersView() {
                 className="glass-control rounded-xl px-3 py-1.5 text-xs focus:outline-none"
               >
                 <option value="ALL">All Roles</option>
-                {ROLES.map((r) => (
+                {ROLE_FILTERS.map((r) => (
                   <option key={r} value={r}>
-                    {r}
+                    {ROLE_LABELS[r]}
                   </option>
                 ))}
               </select>
@@ -395,6 +408,9 @@ export default function ProjectMembersView() {
                         <p className="text-[11px] text-slate-600 dark:text-zinc-400 truncate">
                           {member.email}
                         </p>
+                        {member.userId && (
+                          <p className="font-mono text-[10px] text-slate-500 dark:text-zinc-500 truncate" title="Unique User ID">ID: {member.userId}</p>
+                        )}
                       </div>
                     </div>
 
@@ -416,13 +432,15 @@ export default function ProjectMembersView() {
                   <div className="mt-4 flex items-center justify-between text-xs pt-3 border-t glass-divider">
                     <span className="text-[11px] text-slate-600 dark:text-zinc-400">Assigned Role:</span>
                     <select
-                      value={member.role}
+                      value={member.projectRole || normalizeRole(member.role)}
                       onChange={(e) => handleRoleChange(member.id, e.target.value)}
+                      disabled={!canEditMember(member)}
+                      title={canEditMember(member) ? 'Change project role' : 'Only Owners & Admins can change roles'}
                       className="glass-control rounded-lg px-2 py-1 text-xs focus:outline-none font-semibold"
                     >
-                      {ROLES.map((r) => (
-                        <option key={r} value={r}>
-                          {r}
+                      {ROLE_FILTERS.map((r) => (
+                        <option key={r} value={r} disabled={roleOptionDisabled(r)}>
+                          {ROLE_LABELS[r]}
                         </option>
                       ))}
                     </select>
@@ -438,7 +456,7 @@ export default function ProjectMembersView() {
 
                 <div className="mt-4 pt-3 border-t glass-divider flex items-center justify-between">
                   <div>
-                    {member.status === 'INVITED' && (
+                    {canManage && member.status === 'INVITED' && (
                       <button
                         type="button"
                         onClick={() => handleResendInvite(member.id)}
@@ -451,6 +469,7 @@ export default function ProjectMembersView() {
                     )}
                   </div>
 
+                  {canEditMember(member) && (
                   <button
                     type="button"
                     onClick={() => handleRemoveMember(member.id, member.name)}
@@ -460,6 +479,7 @@ export default function ProjectMembersView() {
                     <Trash2 className="h-3 w-3" />
                     <span>Remove</span>
                   </button>
+                  )}
                 </div>
               </div>
             );

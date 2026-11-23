@@ -1,60 +1,55 @@
 import express from 'express';
+import { z } from 'zod';
 import prisma from '../prisma.js';
+import { asyncHandler, validate } from '../lib/http.js';
+import { publicUser } from '../lib/selects.js';
+import { requireProject, fromParam, requirePermission } from '../middleware/project.js';
 
 const router = express.Router();
 
-// Get chat messages for a project
-router.get('/:projectId', async (req, res) => {
-  try {
-    const { projectId } = req.params;
-    const { limit = 100 } = req.query;
-
-    const messages = await prisma.chatMessage.findMany({
-      where: { projectId },
-      orderBy: { createdAt: 'asc' },
-      take: Number(limit),
-      include: {
-        user: true
-      }
-    });
-
-    res.json(messages);
-  } catch (error) {
-    res.status(500).json({ error: error.message });
-  }
+const listQuery = z.object({
+  limit: z.coerce.number().int().min(1).max(500).default(100)
 });
 
-// Post a chat message
-router.post('/:projectId', async (req, res) => {
-  try {
-    const { projectId } = req.params;
-    const { message, userId } = req.body;
+const postSchema = z.object({
+  message: z.string().trim().min(1).max(4000)
+});
 
-    if (!message || !userId) {
-      return res.status(400).json({ error: 'message and userId are required' });
-    }
+// Get chat messages for a project (most recent `limit`, returned oldest → newest)
+router.get(
+  '/:projectId',
+  requireProject(fromParam('projectId')),
+  validate(listQuery, 'query'),
+  asyncHandler(async (req, res) => {
+    const messages = await prisma.chatMessage.findMany({
+      where: { projectId: req.projectId },
+      orderBy: { createdAt: 'desc' },
+      take: req.query.limit,
+      include: { user: publicUser }
+    });
+    res.json(messages.reverse());
+  })
+);
 
+// Post a chat message — author is always the authenticated user
+router.post(
+  '/:projectId',
+  requireProject(fromParam('projectId')),
+  requirePermission('chat:post'),
+  validate(postSchema),
+  asyncHandler(async (req, res) => {
     const createdMessage = await prisma.chatMessage.create({
       data: {
-        projectId,
-        userId,
-        message: message.trim()
+        projectId: req.projectId,
+        userId: req.user.id,
+        message: req.body.message
       },
-      include: {
-        user: true
-      }
+      include: { user: publicUser }
     });
 
-    // Broadcast message to room
-    const io = req.app.get('io');
-    if (io) {
-      io.to(`project:${projectId}`).emit('chat:message', createdMessage);
-    }
-
+    req.app.get('io')?.to(`project:${req.projectId}`).emit('chat:message', createdMessage);
     res.status(201).json(createdMessage);
-  } catch (error) {
-    res.status(500).json({ error: error.message });
-  }
-});
+  })
+);
 
 export default router;

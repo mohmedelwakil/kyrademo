@@ -300,6 +300,7 @@ export default function ProjectsView() {
                 </div>
 
                 <div className="flex items-center justify-between pt-3 border-t glass-divider text-xs">
+                  {(p.myRole === 'OWNER' || p.myRole === 'ADMIN') ? (
                   <div className="flex items-center gap-2">
                     <button
                       onClick={() => openEditModal(p)}
@@ -317,6 +318,11 @@ export default function ProjectsView() {
                       <Trash2 className="h-4 w-4" />
                     </button>
                   </div>
+                  ) : (
+                    <span className="glass-subpanel rounded-lg px-2 py-1 text-[10px] font-semibold text-slate-600 dark:text-zinc-400">
+                      {p.myRole === 'VIEWER' ? 'Viewer' : 'Developer'} access
+                    </span>
+                  )}
 
                   {!isActive && (
                     <button

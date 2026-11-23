@@ -1,350 +1,310 @@
 import express from 'express';
+import { z } from 'zod';
 import prisma from '../prisma.js';
+import { asyncHandler, validate, forbidden, notFound } from '../lib/http.js';
+import { publicUser } from '../lib/selects.js';
+import { can } from '../lib/roles.js';
+import {
+  zStatus,
+  zType,
+  zPriority,
+  zStoryPoints,
+  assertAssignableMember,
+  nextTaskKey,
+  zNullableDate
+} from '../lib/taskRules.js';
+import {
+  requireProject,
+  requirePermission,
+  fromQuery,
+  fromBody,
+  fromTask,
+  fromSubtask,
+  canProgressTask
+} from '../middleware/project.js';
 
 const router = express.Router();
 
-// List tasks with filters
-router.get('/', async (req, res) => {
-  try {
-    const { projectId, status, priority, assigneeId, search } = req.query;
-    const where = {};
+const taskInclude = {
+  assignee: publicUser,
+  subtasks: { orderBy: { createdAt: 'asc' } },
+  commits: { select: { id: true, hash: true, message: true, branch: true, createdAt: true, author: publicUser } },
+  _count: { select: { comments: true } }
+};
 
-    if (projectId) where.projectId = projectId;
+// ── Schemas ──────────────────────────────────────────────────────────────────
+const listQuery = z.object({
+  projectId: z.string().min(1),
+  status: zStatus.optional(),
+  priority: zPriority.optional(),
+  assigneeId: z.string().min(1).optional(),
+  search: z.string().trim().max(200).optional()
+});
+
+const createSchema = z.object({
+  projectId: z.string().min(1),
+  title: z.string().trim().min(1).max(200),
+  description: z.string().max(20000).optional(),
+  status: zStatus.default('TODO'),
+  priority: zPriority.default('MEDIUM'),
+  type: zType.default('FEATURE'),
+  storyPoints: zStoryPoints.default(3),
+  startDate: zNullableDate.optional(),
+  dueDate: zNullableDate.optional(),
+  assigneeId: z.string().min(1).nullable().optional(),
+  subtasks: z
+    .array(z.union([z.string().trim().min(1).max(200), z.object({ title: z.string().trim().min(1).max(200) })]))
+    .max(50)
+    .default([])
+});
+
+const updateSchema = z
+  .object({
+    title: z.string().trim().min(1).max(200),
+    description: z.string().max(20000),
+    status: zStatus,
+    priority: zPriority,
+    type: zType,
+    storyPoints: zStoryPoints,
+    startDate: zNullableDate,
+    dueDate: zNullableDate,
+    assigneeId: z.string().min(1).nullable(),
+    order: z.coerce.number().int().min(0).max(1_000_000)
+  })
+  .partial();
+
+const statusSchema = z.object({
+  status: zStatus,
+  order: z.coerce.number().int().min(0).max(1_000_000).optional()
+});
+
+// Fields a DEVELOPER may change on a task assigned to them.
+const DEVELOPER_TASK_FIELDS = new Set(['status', 'order']);
+
+const subtaskCreateSchema = z.object({ title: z.string().trim().min(1).max(200) });
+const subtaskUpdateSchema = z.object({
+  completed: z.boolean().optional(),
+  title: z.string().trim().min(1).max(200).optional()
+});
+const commentSchema = z.object({ content: z.string().trim().min(1).max(10000) });
+
+function emit(req, event, payload) {
+  req.app.get('io')?.to(`project:${req.projectId}`).emit(event, payload);
+}
+
+/** Developers may manage subtasks only on their own tasks; admins on any. */
+function assertCanEditSubtasks(req) {
+  if (!can(req.membership.role, 'subtask:edit') || !canProgressTask(req)) {
+    throw forbidden('Only the assignee or a project admin can manage subtasks on this task');
+  }
+}
+
+// ── Routes ───────────────────────────────────────────────────────────────────
+
+// List project tasks with filters (projectId required — no cross-project listing)
+router.get(
+  '/',
+  requireProject(fromQuery('projectId')),
+  validate(listQuery, 'query'),
+  asyncHandler(async (req, res) => {
+    const { status, priority, assigneeId, search } = req.query;
+    const where = { projectId: req.projectId };
     if (status) where.status = status;
     if (priority) where.priority = priority;
     if (assigneeId) where.assigneeId = assigneeId;
     if (search) {
-      where.OR = [
-        { title: { contains: search } },
-        { description: { contains: search } },
-        { key: { contains: search } }
-      ];
+      where.OR = [{ title: { contains: search } }, { description: { contains: search } }, { key: { contains: search } }];
     }
 
     const tasks = await prisma.task.findMany({
       where,
       orderBy: [{ order: 'asc' }, { createdAt: 'desc' }],
-      include: {
-        assignee: true,
-        subtasks: true,
-        commits: {
-          select: { id: true, hash: true, message: true, createdAt: true, author: true }
-        },
-        _count: { select: { comments: true } }
-      }
+      include: taskInclude
     });
-
     res.json(tasks);
-  } catch (error) {
-    res.status(500).json({ error: error.message });
-  }
-});
+  })
+);
 
 // Get single task by ID or Key
-router.get('/:id', async (req, res) => {
-  try {
-    const { id } = req.params;
-    const task = await prisma.task.findFirst({
-      where: {
-        OR: [{ id }, { key: id.toUpperCase() }]
-      },
+router.get(
+  '/:id',
+  requireProject(fromTask('id')),
+  asyncHandler(async (req, res) => {
+    const task = await prisma.task.findUnique({
+      where: { id: req.task.id },
       include: {
-        project: true,
-        assignee: true,
+        project: { select: { id: true, key: true, title: true } },
+        assignee: publicUser,
         subtasks: { orderBy: { createdAt: 'asc' } },
-        commits: {
-          include: { author: true },
-          orderBy: { createdAt: 'desc' }
-        },
-        comments: {
-          include: { user: true },
-          orderBy: { createdAt: 'asc' }
-        }
+        commits: { include: { author: publicUser }, orderBy: { createdAt: 'desc' } },
+        comments: { include: { user: publicUser }, orderBy: { createdAt: 'asc' } }
       }
     });
-
-    if (!task) {
-      return res.status(404).json({ error: 'Task not found' });
-    }
-
+    if (!task) throw notFound('Task not found');
     res.json(task);
-  } catch (error) {
-    res.status(500).json({ error: error.message });
-  }
-});
+  })
+);
 
-// Create task with auto-generated key (e.g. CAMPUS-101)
-router.post('/', async (req, res) => {
-  try {
-    const {
-      projectId,
-      title,
-      description,
-      status = 'TODO',
-      priority = 'MEDIUM',
-      type = 'FEATURE',
-      storyPoints = 3,
-      dueDate,
-      assigneeId,
-      subtasks = []
-    } = req.body;
+// Create task — Admin/Owner only
+router.post(
+  '/',
+  requireProject(fromBody('projectId')),
+  requirePermission('task:create'),
+  validate(createSchema),
+  asyncHandler(async (req, res) => {
+    const { title, description, status, priority, type, storyPoints, startDate, dueDate, assigneeId, subtasks } = req.body;
+    await assertAssignableMember(req.projectId, assigneeId);
 
-    if (!projectId || !title) {
-      return res.status(400).json({ error: 'projectId and title are required' });
-    }
-
-    const project = await prisma.project.findUnique({ where: { id: projectId } });
-    if (!project) {
-      return res.status(404).json({ error: 'Project not found' });
-    }
-
-    // Count existing tasks in project to calculate next key
-    const taskCount = await prisma.task.count({ where: { projectId } });
-    const nextKey = `${project.key}-${101 + taskCount}`;
-
-    const task = await prisma.task.create({
-      data: {
-        key: nextKey,
-        title,
-        description: description || '',
-        status,
-        priority,
-        type,
-        storyPoints: Number(storyPoints) || 3,
-        dueDate: dueDate ? new Date(dueDate) : null,
-        projectId,
-        assigneeId: assigneeId || null,
-        subtasks: {
-          create: (subtasks || []).map((st) => ({
-            title: typeof st === 'string' ? st : st.title,
-            completed: false
-          }))
-        }
-      },
-      include: {
-        assignee: true,
-        subtasks: true,
-        commits: true
-      }
-    });
-
-    // Notify connected clients via socket if available
-    const io = req.app.get('io');
-    if (io) {
-      io.to(`project:${projectId}`).emit('task:created', task);
-    }
-
-    res.status(201).json(task);
-  } catch (error) {
-    res.status(500).json({ error: error.message });
-  }
-});
-
-// Update task
-router.put('/:id', async (req, res) => {
-  try {
-    const { id } = req.params;
-    const {
-      title,
-      description,
-      status,
-      priority,
-      type,
-      storyPoints,
-      dueDate,
-      assigneeId,
-      order
-    } = req.body;
-
-    const existingTask = await prisma.task.findUnique({
-      where: { id },
-      include: { project: { include: { members: true } } }
-    });
-
-    if (!existingTask) {
-      return res.status(404).json({ error: 'Task not found' });
-    }
-
-    // Role-based deadline check: Only Admin or Project Owner/Lead can modify/extend deadlines
-    if (dueDate !== undefined) {
-      const newDue = dueDate ? new Date(dueDate).getTime() : null;
-      const oldDue = existingTask.dueDate ? new Date(existingTask.dueDate).getTime() : null;
-
-      if (newDue !== oldDue) {
-        const callerRole = (req.headers['x-user-role'] || req.body.userRole || '').trim().toLowerCase();
-        const callerId = req.headers['x-user-id'] || req.body.userId || '';
-        const callerEmail = req.headers['x-user-email'] || req.body.userEmail || '';
-
-        // Check if user is a Lead/Admin in project members
-        const member = existingTask.project.members.find(
-          (m) => (callerId && m.userId === callerId) || (callerEmail && m.email.toLowerCase() === callerEmail.toLowerCase())
-        );
-
-        const isLeadOrAdmin =
-          callerRole === 'admin' ||
-          callerRole === 'lead' ||
-          callerRole === 'owner' ||
-          callerRole === 'project owner' ||
-          (member && ['lead', 'admin', 'owner'].includes(member.role.toLowerCase()));
-
-        // If explicitly a Developer, or non-admin member trying to change deadline, reject
-        if (!isLeadOrAdmin && (callerRole === 'developer' || (member && member.role.toLowerCase() === 'developer'))) {
-          return res.status(403).json({
-            error: 'Permission denied: Only the Project Owner or Admin can extend or modify task deadlines. Developers must work within the set time range.'
-          });
-        }
-      }
-    }
-
-    const data = {};
-    if (title !== undefined) data.title = title;
-    if (description !== undefined) data.description = description;
-    if (status !== undefined) data.status = status;
-    if (priority !== undefined) data.priority = priority;
-    if (type !== undefined) data.type = type;
-    if (storyPoints !== undefined) data.storyPoints = Number(storyPoints);
-    if (dueDate !== undefined) data.dueDate = dueDate ? new Date(dueDate) : null;
-    if (assigneeId !== undefined) data.assigneeId = assigneeId || null;
-    if (order !== undefined) data.order = Number(order);
-
-    const updated = await prisma.task.update({
-      where: { id },
-      data,
-      include: {
-        assignee: true,
-        subtasks: true,
-        commits: true
-      }
-    });
-
-    const io = req.app.get('io');
-    if (io) {
-      io.to(`project:${updated.projectId}`).emit('task:updated', updated);
-    }
-
-    res.json(updated);
-  } catch (error) {
-    res.status(500).json({ error: error.message });
-  }
-});
-
-// Update task status only (Kanban drag-and-drop quick endpoint)
-router.put('/:id/status', async (req, res) => {
-  try {
-    const { id } = req.params;
-    const { status, order } = req.body;
-
-    const validStatuses = ['TODO', 'IN_PROGRESS', 'REVIEW', 'DONE'];
-    if (!validStatuses.includes(status)) {
-      return res.status(400).json({ error: `Invalid status. Must be one of: ${validStatuses.join(', ')}` });
-    }
-
-    const updated = await prisma.task.update({
-      where: { id },
-      data: {
-        status,
-        ...(order !== undefined ? { order: Number(order) } : {})
-      },
-      include: {
-        assignee: true,
-        subtasks: true,
-        commits: true
-      }
-    });
-
-    const io = req.app.get('io');
-    if (io) {
-      io.to(`project:${updated.projectId}`).emit('task:status_changed', {
-        taskId: id,
-        status,
-        task: updated
+    const task = await prisma.$transaction(async (tx) => {
+      const project = await tx.project.findUnique({ where: { id: req.projectId }, select: { id: true, key: true } });
+      return tx.task.create({
+        data: {
+          key: await nextTaskKey(tx, project),
+          title,
+          description: description || '',
+          status,
+          priority,
+          type,
+          storyPoints,
+          startDate: startDate || null,
+          dueDate: dueDate || null,
+          projectId: req.projectId,
+          assigneeId: assigneeId || null,
+          subtasks: {
+            create: subtasks.map((st) => ({ title: typeof st === 'string' ? st : st.title, completed: false }))
+          }
+        },
+        include: taskInclude
       });
-    }
-
-    res.json(updated);
-  } catch (error) {
-    res.status(500).json({ error: error.message });
-  }
-});
-
-// Delete task
-router.delete('/:id', async (req, res) => {
-  try {
-    const { id } = req.params;
-    const task = await prisma.task.delete({ where: { id } });
-
-    const io = req.app.get('io');
-    if (io) {
-      io.to(`project:${task.projectId}`).emit('task:deleted', { taskId: id });
-    }
-
-    res.json({ success: true, message: 'Task deleted' });
-  } catch (error) {
-    res.status(500).json({ error: error.message });
-  }
-});
-
-// Subtasks endpoints
-router.post('/:id/subtasks', async (req, res) => {
-  try {
-    const { id } = req.params;
-    const { title } = req.body;
-    if (!title) return res.status(400).json({ error: 'Title is required' });
-
-    const subtask = await prisma.subtask.create({
-      data: { taskId: id, title, completed: false }
     });
-    res.status(201).json(subtask);
-  } catch (error) {
-    res.status(500).json({ error: error.message });
-  }
-});
 
-router.put('/subtasks/:subtaskId', async (req, res) => {
-  try {
-    const { subtaskId } = req.params;
-    const { completed, title } = req.body;
+    emit(req, 'task:created', task);
+    res.status(201).json(task);
+  })
+);
 
-    const updated = await prisma.subtask.update({
-      where: { id: subtaskId },
-      data: {
-        ...(completed !== undefined ? { completed: Boolean(completed) } : {}),
-        ...(title !== undefined ? { title } : {})
+// Update task — Admins: any field. Developers: only status/order on their own assigned task.
+router.put(
+  '/:id',
+  requireProject(fromTask('id')),
+  validate(updateSchema),
+  asyncHandler(async (req, res) => {
+    const fields = Object.keys(req.body);
+    const isEditor = can(req.membership.role, 'task:edit');
+
+    if (!isEditor) {
+      const disallowed = fields.filter((f) => !DEVELOPER_TASK_FIELDS.has(f));
+      if (disallowed.length > 0) {
+        throw forbidden(
+          `Only a Project Owner or Admin can change: ${disallowed.join(', ')}. Developers may only update progress on their own tasks.`
+        );
       }
-    });
-    res.json(updated);
-  } catch (error) {
-    res.status(500).json({ error: error.message });
-  }
-});
-
-router.delete('/subtasks/:subtaskId', async (req, res) => {
-  try {
-    const { subtaskId } = req.params;
-    await prisma.subtask.delete({ where: { id: subtaskId } });
-    res.json({ success: true });
-  } catch (error) {
-    res.status(500).json({ error: error.message });
-  }
-});
-
-// Comments endpoints
-router.post('/:id/comments', async (req, res) => {
-  try {
-    const { id } = req.params;
-    const { content, userId } = req.body;
-    if (!content || !userId) {
-      return res.status(400).json({ error: 'content and userId are required' });
+      if (!canProgressTask(req)) {
+        throw forbidden('You can only update progress on tasks assigned to you');
+      }
     }
 
-    const comment = await prisma.taskComment.create({
-      data: { taskId: id, content, userId },
-      include: { user: true }
+    if ('assigneeId' in req.body) {
+      if (!can(req.membership.role, 'task:assign')) throw forbidden('Only a Project Owner or Admin can assign work');
+      await assertAssignableMember(req.projectId, req.body.assigneeId);
+    }
+
+    const updated = await prisma.task.update({
+      where: { id: req.task.id },
+      data: req.body,
+      include: taskInclude
     });
+
+    emit(req, 'task:updated', updated);
+    res.json(updated);
+  })
+);
+
+// Quick status change (Kanban drag-and-drop)
+router.put(
+  '/:id/status',
+  requireProject(fromTask('id')),
+  validate(statusSchema),
+  asyncHandler(async (req, res) => {
+    if (!canProgressTask(req)) {
+      throw forbidden('You can only move tasks assigned to you');
+    }
+    const { status, order } = req.body;
+    const updated = await prisma.task.update({
+      where: { id: req.task.id },
+      data: { status, ...(order !== undefined ? { order } : {}) },
+      include: taskInclude
+    });
+
+    emit(req, 'task:status_changed', { taskId: updated.id, status, task: updated });
+    res.json(updated);
+  })
+);
+
+// Delete task — Admin/Owner only
+router.delete(
+  '/:id',
+  requireProject(fromTask('id')),
+  requirePermission('task:delete'),
+  asyncHandler(async (req, res) => {
+    await prisma.task.delete({ where: { id: req.task.id } });
+    emit(req, 'task:deleted', { taskId: req.task.id });
+    res.json({ success: true, message: 'Task deleted' });
+  })
+);
+
+// ── Subtasks ─────────────────────────────────────────────────────────────────
+router.post(
+  '/:id/subtasks',
+  requireProject(fromTask('id')),
+  validate(subtaskCreateSchema),
+  asyncHandler(async (req, res) => {
+    assertCanEditSubtasks(req);
+    const subtask = await prisma.subtask.create({
+      data: { taskId: req.task.id, title: req.body.title, completed: false }
+    });
+    emit(req, 'subtask:changed', { taskId: req.task.id, subtask });
+    res.status(201).json(subtask);
+  })
+);
+
+router.put(
+  '/subtasks/:subtaskId',
+  requireProject(fromSubtask('subtaskId')),
+  validate(subtaskUpdateSchema),
+  asyncHandler(async (req, res) => {
+    assertCanEditSubtasks(req);
+    const updated = await prisma.subtask.update({ where: { id: req.subtask.id }, data: req.body });
+    emit(req, 'subtask:changed', { taskId: req.task.id, subtask: updated });
+    res.json(updated);
+  })
+);
+
+router.delete(
+  '/subtasks/:subtaskId',
+  requireProject(fromSubtask('subtaskId')),
+  asyncHandler(async (req, res) => {
+    assertCanEditSubtasks(req);
+    await prisma.subtask.delete({ where: { id: req.subtask.id } });
+    emit(req, 'subtask:deleted', { taskId: req.task.id, subtaskId: req.subtask.id });
+    res.json({ success: true });
+  })
+);
+
+// ── Comments (author = authenticated user) ───────────────────────────────────
+router.post(
+  '/:id/comments',
+  requireProject(fromTask('id')),
+  requirePermission('task:comment'),
+  validate(commentSchema),
+  asyncHandler(async (req, res) => {
+    const comment = await prisma.taskComment.create({
+      data: { taskId: req.task.id, content: req.body.content, userId: req.user.id },
+      include: { user: publicUser }
+    });
+    emit(req, 'comment:created', { taskId: req.task.id, comment });
     res.status(201).json(comment);
-  } catch (error) {
-    res.status(500).json({ error: error.message });
-  }
-});
+  })
+);
 
 export default router;

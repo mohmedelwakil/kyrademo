@@ -1,70 +1,58 @@
+/**
+ * Kyra — Authentication: JWT signing/verification and the requireAuth guard.
+ * The token carries only the user id; everything else (incl. project roles)
+ * is loaded from the database on every request so revocations apply immediately.
+ */
 import jwt from 'jsonwebtoken';
 import prisma from '../prisma.js';
-
-const JWT_SECRET = process.env.JWT_SECRET || 'devorbit_super_secret_jwt_key_2026_secure';
+import { config } from '../config/index.js';
+import { selfUserSelect } from '../lib/selects.js';
 
 export function generateToken(user) {
-  return jwt.sign(
-    {
-      id: user.id,
-      email: user.email,
-      name: user.name,
-      role: user.role
-    },
-    JWT_SECRET,
-    { expiresIn: '7d' }
-  );
+  return jwt.sign({ sub: user.id }, config.jwt.secret, {
+    expiresIn: config.jwt.expiresIn,
+    issuer: config.jwt.issuer,
+    algorithm: 'HS256'
+  });
+}
+
+/** @returns {string | null} user id, or null when the token is invalid/expired */
+export function verifyToken(token) {
+  try {
+    const decoded = jwt.verify(token, config.jwt.secret, {
+      issuer: config.jwt.issuer,
+      algorithms: ['HS256']
+    });
+    return typeof decoded.sub === 'string' ? decoded.sub : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function loadUserFromToken(token) {
+  if (!token) return null;
+  const userId = verifyToken(token);
+  if (!userId) return null;
+  return prisma.user.findUnique({ where: { id: userId }, select: selfUserSelect });
+}
+
+function extractBearer(req) {
+  const header = req.headers.authorization;
+  if (!header || !header.startsWith('Bearer ')) return null;
+  return header.slice(7).trim() || null;
 }
 
 export async function requireAuth(req, res, next) {
   try {
-    const authHeader = req.headers.authorization;
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      return res.status(401).json({ error: 'Unauthorized: No token provided' });
-    }
+    const token = extractBearer(req);
+    if (!token) return res.status(401).json({ error: 'Unauthorized: No token provided' });
 
-    const token = authHeader.split(' ')[1];
-    const decoded = jwt.verify(token, JWT_SECRET);
-
-    const user = await prisma.user.findUnique({
-      where: { id: decoded.id },
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        role: true,
-        avatar: true,
-        bio: true,
-        organization: true,
-        createdAt: true
-      }
-    });
-
-    if (!user) {
-      return res.status(401).json({ error: 'Unauthorized: User not found' });
-    }
+    const user = await loadUserFromToken(token);
+    if (!user) return res.status(401).json({ error: 'Unauthorized: Invalid or expired token' });
 
     req.user = user;
     next();
   } catch (err) {
-    return res.status(401).json({ error: 'Unauthorized: Invalid or expired token' });
+    next(err);
   }
-}
-
-export async function optionalAuth(req, res, next) {
-  try {
-    const authHeader = req.headers.authorization;
-    if (authHeader && authHeader.startsWith('Bearer ')) {
-      const token = authHeader.split(' ')[1];
-      const decoded = jwt.verify(token, JWT_SECRET);
-      const user = await prisma.user.findUnique({
-        where: { id: decoded.id },
-        select: { id: true, name: true, email: true, role: true, avatar: true }
-      });
-      if (user) {
-        req.user = user;
-      }
-    }
-  } catch {}
-  next();
 }

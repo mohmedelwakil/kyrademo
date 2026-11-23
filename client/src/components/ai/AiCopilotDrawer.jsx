@@ -58,10 +58,10 @@ export default function AiCopilotDrawer() {
     scrollToBottom();
 
     try {
+      // Context is assembled server-side, scoped to the caller's membership.
       const res = await api.aiChat(textToSend, {
-        projectName: activeProject?.title,
-        activeUser: activeUser,
-        currentTask: selectedTask
+        projectId: activeProject?.id,
+        taskId: selectedTask?.id
       });
 
       setMessages((prev) => [...prev, { role: 'assistant', text: res.reply }]);

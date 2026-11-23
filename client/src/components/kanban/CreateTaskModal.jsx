@@ -2,16 +2,19 @@ import React, { useState } from 'react';
 import { X, Sparkles, Plus, Trash2 } from 'lucide-react';
 import { useProject } from '../../context/ProjectContext';
 import { api } from '../../api';
+import { useProjectPermissions } from '../../features/auth/permissions';
 
 export default function CreateTaskModal() {
   const {
     isCreateTaskModalOpen,
     setIsCreateTaskModalOpen,
     activeProject,
-    users,
-    activeUser,
+    projectMembers,
     refreshProjectData
   } = useProject();
+  const { can } = useProjectPermissions();
+  const assignableMembers = (projectMembers || []).filter((m) => m.userId && m.status === 'ACTIVE');
+  const [error, setError] = useState('');
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -20,12 +23,13 @@ export default function CreateTaskModal() {
   const [status, setStatus] = useState('TODO');
   const [storyPoints, setStoryPoints] = useState(3);
   const [dueDate, setDueDate] = useState('');
-  const [assigneeId, setAssigneeId] = useState(activeUser?.id || '');
+  const [assigneeId, setAssigneeId] = useState('');
   const [subtasks, setSubtasks] = useState(['']);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isGeneratingAi, setIsGeneratingAi] = useState(false);
 
-  if (!isCreateTaskModalOpen) return null;
+  // Creating work items is an Owner/Admin action (enforced by the API as well).
+  if (!isCreateTaskModalOpen || !can('task:create')) return null;
 
   const handleAddSubtaskField = () => {
     setSubtasks([...subtasks, '']);
@@ -68,6 +72,7 @@ export default function CreateTaskModal() {
 
     try {
       setIsSubmitting(true);
+      setError('');
       const validSubtasks = subtasks.filter((s) => s.trim().length > 0);
 
       await api.createTask({
@@ -90,6 +95,7 @@ export default function CreateTaskModal() {
       setDueDate('');
       setSubtasks(['']);
     } catch (err) {
+      setError(err.message);
       console.error('Failed to create task:', err);
     } finally {
       setIsSubmitting(false);
@@ -205,6 +211,7 @@ export default function CreateTaskModal() {
                 <option value={3}>3 pts</option>
                 <option value={5}>5 pts</option>
                 <option value={8}>8 pts</option>
+                <option value={13}>13 pts</option>
               </select>
             </div>
 
@@ -232,9 +239,9 @@ export default function CreateTaskModal() {
                 className="glass-control w-full rounded-xl px-3 py-2 text-xs focus:outline-none"
               >
                 <option value="">Unassigned</option>
-                {users.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.name} ({u.role})
+                {assignableMembers.map((m) => (
+                  <option key={m.userId} value={m.userId}>
+                    {m.name}{m.title ? ` (${m.title})` : ''}
                   </option>
                 ))}
               </select>
@@ -294,6 +301,11 @@ export default function CreateTaskModal() {
           </div>
 
           <div className="pt-3 border-t glass-divider flex items-center justify-end gap-2.5">
+            {error && (
+              <span role="alert" className="mr-auto text-[11px] font-semibold text-rose-700 dark:text-rose-300">
+                {error}
+              </span>
+            )}
             <button
               type="button"
               onClick={() => setIsCreateTaskModalOpen(false)}

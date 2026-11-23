@@ -1,5 +1,6 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { api } from '../api';
+import { connectSocket, disconnectSocket } from '../socket';
 
 const AuthContext = createContext(null);
 
@@ -60,13 +61,27 @@ export function AuthProvider({ children }) {
   };
 
   // ── Logout ────────────────────────────────────────────────────────────────
-  const logout = () => {
+  const logout = useCallback(() => {
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem('kyra_user');
     localStorage.removeItem('kyra_gemini_key');
+    disconnectSocket();
     setToken('');
     setUser(null);
-  };
+  }, []);
+
+  // Any 401 from the API (expired/revoked token) ends the session.
+  useEffect(() => {
+    const onUnauthorized = () => logout();
+    window.addEventListener('kyra:unauthorized', onUnauthorized);
+    return () => window.removeEventListener('kyra:unauthorized', onUnauthorized);
+  }, [logout]);
+
+  // Real-time connection follows the authenticated session.
+  useEffect(() => {
+    if (user && token) connectSocket();
+    else disconnectSocket();
+  }, [user, token]);
 
   // ── Profile ───────────────────────────────────────────────────────────────
   const updateProfile = async (fields) => {

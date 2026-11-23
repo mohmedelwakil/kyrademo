@@ -29,9 +29,9 @@ async function resolveWorkingGeminiModel(apiKey, requestedModel = '') {
   ];
 
   try {
-    const listRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${apiKey}`, {
+    const listRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models`, {
       method: 'GET',
-      headers: { 'Content-Type': 'application/json' }
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey }
     });
 
     if (listRes.ok) {
@@ -92,9 +92,9 @@ export async function validateGeminiKey(key, requestedModel = '') {
 
   try {
     // Step 1: Validate key directly using Google's ListModels endpoint (zero token cost)
-    const listRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${activeKey}`, {
+    const listRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models`, {
       method: 'GET',
-      headers: { 'Content-Type': 'application/json' }
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': activeKey }
     });
 
     if (!listRes.ok) {
@@ -142,9 +142,9 @@ export async function validateGeminiKey(key, requestedModel = '') {
 
     for (const model of testList) {
       try {
-        const probeRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${activeKey}`, {
+        const probeRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': activeKey },
           body: JSON.stringify({
             contents: [{ role: 'user', parts: [{ text: 'Ping' }] }]
           })
@@ -281,9 +281,9 @@ User Message: ${message}`;
     if (keyToUse) {
       try {
         const resolvedModel = await resolveWorkingGeminiModel(keyToUse, geminiModel);
-        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${resolvedModel}:generateContent?key=${keyToUse}`, {
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${resolvedModel}:generateContent`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': keyToUse },
           body: JSON.stringify({
             contents: [
               {
@@ -389,9 +389,9 @@ Return ONLY valid JSON matching this exact format:
     if (keyToUse) {
       try {
         const resolvedModel = await resolveWorkingGeminiModel(keyToUse, geminiModel);
-        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${resolvedModel}:generateContent?key=${keyToUse}`, {
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${resolvedModel}:generateContent`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': keyToUse },
           body: JSON.stringify({
             contents: [{ role: 'user', parts: [{ text: prompt }] }],
             generationConfig: { responseMimeType: 'application/json' }

@@ -1,8 +1,10 @@
 /**
  * Kyra — Route Aggregator
- * All API routes registered in one place.
+ * Everything except /auth (register/login) requires a valid JWT.
+ * Project-scoped authorization is applied per route (see middleware/project.js).
  */
 import { Router } from 'express';
+import { requireAuth } from '../middleware/auth.js';
 import authRouter from './auth.js';
 import projectsRouter from './projects.js';
 import tasksRouter from './tasks.js';
@@ -15,6 +17,8 @@ import usersRouter from './users.js';
 const router = Router();
 
 router.use('/auth', authRouter);
+
+router.use(requireAuth);
 router.use('/projects', projectsRouter);
 router.use('/tasks', tasksRouter);
 router.use('/commits', commitsRouter);

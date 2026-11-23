@@ -21,6 +21,8 @@ import {
 } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
 import { useProject } from '../../context/ProjectContext';
+import { useProjectPermissions } from '../../features/auth/permissions';
+import { AdminOnlyHint } from '../../features/auth/Can';
 import { api } from '../../api';
 
 const THEME_ICONS = {
@@ -32,6 +34,9 @@ const THEME_ICONS = {
 export default function SettingsView() {
   const { theme, themes, setTheme } = useTheme();
   const { activeProject, setProjects, setActiveProject } = useProject();
+  const perms = useProjectPermissions();
+  const canUpdateProject = perms.can('project:update');
+  const canDeleteProject = perms.can('project:delete');
 
   const [aiProvider, setAiProvider] = useState(() => localStorage.getItem('kyra_ai_provider') || 'ollama');
   const [geminiKey, setGeminiKey] = useState(() => localStorage.getItem('kyra_gemini_key') || '');
@@ -558,6 +563,8 @@ export default function SettingsView() {
 
         {activeProject ? (
           <form onSubmit={handleUpdateProject} className="space-y-4 text-xs">
+            {!canUpdateProject && <AdminOnlyHint label="Read-only: only Owners & Admins can edit project settings" />}
+            <fieldset disabled={!canUpdateProject} className="space-y-4 disabled:opacity-70">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="font-semibold text-slate-800 dark:text-zinc-200 block mb-1">Project Name</label>
@@ -643,6 +650,7 @@ export default function SettingsView() {
                 <span>{isSavingProject ? 'Saving...' : 'Update Project Details'}</span>
               </button>
             </div>
+          </fieldset>
           </form>
         ) : (
           <p className="text-xs text-slate-600 dark:text-zinc-400">No project currently active.</p>
@@ -665,6 +673,8 @@ export default function SettingsView() {
                 <button
                   type="button"
                   onClick={() => setShowDeleteConfirm(true)}
+                  disabled={!canDeleteProject}
+                  title={canDeleteProject ? 'Delete project' : 'Only Owners & Admins can delete the project'}
                   className="app-btn-primary shrink-0 rounded-xl px-4 py-2.5 text-xs"
                 >
                   <Trash2 className="h-3.5 w-3.5" />

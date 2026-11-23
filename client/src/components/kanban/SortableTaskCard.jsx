@@ -1,5 +1,6 @@
 import React from 'react';
 import { useSortable } from '@dnd-kit/sortable';
+import { useProjectPermissions } from '../../features/auth/permissions';
 import { motion, AnimatePresence } from 'framer-motion';
 import TaskCard from './TaskCard';
 
@@ -61,6 +62,8 @@ export default function SortableTaskCard({
   onStartWireDrag,
   onHoverTask,
 }) {
+  const { canProgressTask } = useProjectPermissions();
+  const canMove = canProgressTask(task);
   const {
     attributes,
     listeners,
@@ -72,6 +75,8 @@ export default function SortableTaskCard({
       type: 'Task',
       task,
     },
+    // Only the assignee (or a project admin) can move a card between columns.
+    disabled: !canMove,
   });
 
   return (
@@ -89,7 +94,7 @@ export default function SortableTaskCard({
       >
         <TaskCard
           task={task}
-          onStatusChange={onStatusChange}
+          onStatusChange={canMove ? onStatusChange : undefined}
           isDragging={isDragging}
           settleKey={settleKey}
           isConnecting={isConnecting}

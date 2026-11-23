@@ -1,41 +1,39 @@
 import express from 'express';
 import prisma from '../prisma.js';
+import { asyncHandler } from '../lib/http.js';
+import { publicUserSelect } from '../lib/selects.js';
 
 const router = express.Router();
 
-// List all users / team members
-router.get('/', async (req, res) => {
-  try {
+/**
+ * List users who share at least one project with the caller (plus the caller).
+ * Previously this returned EVERY user row including password hashes.
+ * The former unauthenticated POST /users (password-less account creation) is removed.
+ */
+router.get(
+  '/',
+  asyncHandler(async (req, res) => {
+    const myProjects = await prisma.projectMember.findMany({
+      where: { userId: req.user.id, status: 'ACTIVE' },
+      select: { projectId: true }
+    });
+    const projectIds = myProjects.map((m) => m.projectId);
+
     const users = await prisma.user.findMany({
+      where: {
+        OR: [
+          { id: req.user.id },
+          { memberships: { some: { projectId: { in: projectIds }, status: 'ACTIVE' } } }
+        ]
+      },
       orderBy: { createdAt: 'asc' },
-      include: {
-        _count: {
-          select: { tasks: true, commits: true }
-        }
+      select: {
+        ...publicUserSelect,
+        _count: { select: { tasks: true, commits: true } }
       }
     });
     res.json(users);
-  } catch (error) {
-    res.status(500).json({ error: error.message });
-  }
-});
-
-// Create user
-router.post('/', async (req, res) => {
-  try {
-    const { name, email, role, avatar } = req.body;
-    const user = await prisma.user.create({
-      data: {
-        name,
-        email: email || `${name.toLowerCase().replace(/\s+/g, '')}@devorbit.local`,
-        role: role || 'Developer',
-        avatar: avatar || `https://api.dicebear.com/7.x/bottts/svg?seed=${name}`
-      }
-    });
-    res.status(201).json(user);
-  } catch (error) {
-    res.status(500).json({ error: error.message });
-  }
-});
+  })
+);
 
 export default router;

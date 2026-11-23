@@ -13,35 +13,27 @@ import {
   Lock
 } from 'lucide-react';
 import { useProject } from '../../context/ProjectContext';
-import { useAuth } from '../../context/AuthContext';
 import { api } from '../../api';
+import { useProjectPermissions } from '../../features/auth/permissions';
+
+const STORY_POINT_OPTIONS = [0, 1, 2, 3, 5, 8, 13, 21];
 
 export default function TaskDetailModal() {
   const {
     selectedTask,
     setSelectedTask,
-    users,
     activeUser,
     projectMembers,
     refreshProjectData,
     openCommitModalWithTask
   } = useProject();
-  const { user: authUser } = useAuth();
-
-  const currentUser = authUser || activeUser;
-  const currentRole = (currentUser?.role || '').toLowerCase();
-
-  const projectMember = projectMembers?.find(
-    (m) =>
-      (currentUser?.id && m.userId === currentUser.id) ||
-      (currentUser?.email && m.email?.toLowerCase() === currentUser.email?.toLowerCase())
-  );
-  const memberRole = (projectMember?.role || '').toLowerCase();
-
-  const isLeadOrAdmin =
-    ['admin', 'lead', 'owner', 'project owner', 'tech lead', 'manager'].includes(currentRole) ||
-    ['admin', 'lead', 'owner', 'project owner'].includes(memberRole) ||
-    (!currentUser?.role && !memberRole);
+  // Permissions come from the server-issued project role (never the user's job title).
+  const perms = useProjectPermissions();
+  const canEdit = perms.can('task:edit');
+  const canAssign = perms.can('task:assign');
+  const canComment = perms.can('task:comment');
+  const isLeadOrAdmin = canEdit; // deadline edits are admin-only
+  const assignableMembers = (projectMembers || []).filter((m) => m.userId && m.status === 'ACTIVE');
 
   const [task, setTask] = useState(null);
   const [newSubtaskTitle, setNewSubtaskTitle] = useState('');
@@ -83,6 +75,11 @@ export default function TaskDetailModal() {
   };
 
   if (!selectedTask) return null;
+
+  const permTask = task || selectedTask;
+  const canProgress = perms.canProgressTask(permTask);
+  const canSubtasks = perms.canEditSubtasks(permTask);
+  const lockedTitle = 'Only a Project Owner or Admin can change this';
 
   const handleUpdateField = async (fields) => {
     const taskId = task?.id || selectedTask?.id;
@@ -148,7 +145,7 @@ export default function TaskDetailModal() {
     e.preventDefault();
     if (!newComment.trim() || !activeUser) return;
     try {
-      const comment = await api.addComment(task.id, newComment.trim(), activeUser.id);
+      const comment = await api.addComment(task.id, newComment.trim());
       setTask((prev) => ({
         ...prev,
         comments: [...(prev.comments || []), comment]
@@ -212,6 +209,9 @@ export default function TaskDetailModal() {
                   type="text"
                   value={titleInput}
                   onChange={(e) => setTitleInput(e.target.value)}
+                  readOnly={!canEdit}
+                  aria-readonly={!canEdit}
+                  title={canEdit ? undefined : lockedTitle}
                   onBlur={() => {
                     if (titleInput.trim() && titleInput !== task?.title) {
                       handleUpdateField({ title: titleInput.trim() });
@@ -226,6 +226,8 @@ export default function TaskDetailModal() {
                 <select
                   value={task?.type || 'STORY'}
                   onChange={(e) => handleUpdateField({ type: e.target.value })}
+                  disabled={!canEdit}
+                  title={canEdit ? 'Work item type' : lockedTitle}
                   className="glass-control rounded-xl px-3 py-1.5 font-medium focus:outline-none"
                 >
                   <option value="STORY">Story</option>
@@ -239,6 +241,8 @@ export default function TaskDetailModal() {
                 <select
                   value={task?.status || 'TODO'}
                   onChange={(e) => handleUpdateField({ status: e.target.value })}
+                  disabled={!canProgress}
+                  title={canProgress ? 'Status' : 'Only the assignee or a project admin can move this task'}
                   className="glass-control rounded-xl px-3 py-1.5 font-semibold focus:outline-none"
                 >
                   <option value="TODO">To Do</option>
@@ -250,6 +254,8 @@ export default function TaskDetailModal() {
                 <select
                   value={task?.priority || 'MEDIUM'}
                   onChange={(e) => handleUpdateField({ priority: e.target.value })}
+                  disabled={!canEdit}
+                  title={canEdit ? 'Priority' : lockedTitle}
                   className="glass-control rounded-xl px-3 py-1.5 font-medium focus:outline-none"
                 >
                   <option value="URGENT">Urgent</option>
@@ -260,25 +266,33 @@ export default function TaskDetailModal() {
 
                 <div className="glass-control flex items-center gap-1 rounded-xl px-2.5 py-1">
                   <span className="text-[10px] text-slate-600 dark:text-zinc-400">Pts:</span>
-                  <input
-                    type="number"
-                    min="1"
-                    max="20"
-                    value={task?.storyPoints || 3}
-                    onChange={(e) => handleUpdateField({ storyPoints: e.target.value })}
-                    className="w-8 bg-transparent text-center font-bold text-slate-900 dark:text-zinc-100 focus:outline-none"
-                  />
+                  <select
+                    value={task?.storyPoints ?? 3}
+                    onChange={(e) => handleUpdateField({ storyPoints: Number(e.target.value) })}
+                    disabled={!canEdit}
+                    title={canEdit ? 'Story points (Fibonacci)' : lockedTitle}
+                    className="bg-transparent text-center font-bold text-slate-900 dark:text-zinc-100 focus:outline-none"
+                  >
+                    {STORY_POINT_OPTIONS.map((p) => (
+                      <option key={p} value={p}>{p}</option>
+                    ))}
+                  </select>
                 </div>
 
                 <select
                   value={task?.assigneeId || ''}
                   onChange={(e) => handleUpdateField({ assigneeId: e.target.value || null })}
+                  disabled={!canAssign}
+                  title={canAssign ? 'Assignee' : 'Only a Project Owner or Admin can assign work'}
                   className="glass-control rounded-xl px-2.5 py-1.5 font-medium focus:outline-none max-w-[140px] truncate"
                 >
                   <option value="">Unassigned</option>
-                  {users.map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {u.name}
+                  {task?.assignee && !assignableMembers.some((m) => m.userId === task.assigneeId) && (
+                    <option value={task.assigneeId}>{task.assignee.name}</option>
+                  )}
+                  {assignableMembers.map((m) => (
+                    <option key={m.userId} value={m.userId}>
+                      {m.name}
                     </option>
                   ))}
                 </select>
@@ -400,6 +414,8 @@ export default function TaskDetailModal() {
               rows={3}
               value={descInput}
               onChange={(e) => setDescInput(e.target.value)}
+              readOnly={!canEdit}
+              aria-readonly={!canEdit}
               onBlur={() => {
                 if (descInput !== task?.description) {
                   handleUpdateField({ description: descInput });
@@ -437,7 +453,8 @@ export default function TaskDetailModal() {
                 >
                   <button
                     onClick={() => handleToggleSubtask(st.id, st.completed)}
-                    className="flex items-center gap-2 text-left flex-1"
+                    disabled={!canSubtasks}
+                    className="flex items-center gap-2 text-left flex-1 disabled:cursor-not-allowed"
                   >
                     {st.completed ? (
                       <CheckSquare className="h-4 w-4 text-kyra-600 dark:text-sky-400 shrink-0" />
@@ -449,16 +466,20 @@ export default function TaskDetailModal() {
                     </span>
                   </button>
 
+                  {canSubtasks && (
                   <button
                     onClick={() => handleDeleteSubtask(st.id)}
+                    aria-label={`Delete subtask ${st.title}`}
                     className="opacity-0 group-hover:opacity-100 p-1 text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white transition-all"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
+                  )}
                 </div>
               ))}
             </div>
 
+            {canSubtasks && (
             <form onSubmit={handleAddSubtask} className="mt-3 flex items-center gap-2">
               <input
                 type="text"
@@ -474,6 +495,7 @@ export default function TaskDetailModal() {
                 Add
               </button>
             </form>
+            )}
           </div>
 
           {/* Linked Commits Section */}
@@ -558,6 +580,7 @@ export default function TaskDetailModal() {
               )}
             </div>
 
+            {canComment ? (
             <form onSubmit={handleAddComment} className="flex items-center gap-2">
               <input
                 type="text"
@@ -573,6 +596,9 @@ export default function TaskDetailModal() {
                 <Send className="h-3.5 w-3.5" />
               </button>
             </form>
+            ) : (
+              <p className="text-[11px] text-slate-600 dark:text-zinc-400 italic">Read-only access: viewers cannot comment.</p>
+            )}
           </div>
         </div>
       </div>

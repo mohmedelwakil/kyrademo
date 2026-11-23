@@ -9,25 +9,22 @@ function getAuthToken() {
   return localStorage.getItem('kyra_token') || '';
 }
 
-function getAuthUser() {
-  try {
-    const raw = localStorage.getItem('kyra_user');
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
+/** Thrown for non-2xx responses; carries the HTTP status for permission-aware UI. */
+export class ApiError extends Error {
+  constructor(message, status, details) {
+    super(message);
+    this.status = status;
+    this.details = details;
   }
 }
 
 // ── Base Request ────────────────────────────────────────────────────────────
 async function request(endpoint, options = {}) {
   const token = getAuthToken();
-  const authUser = getAuthUser();
+  // Identity and role are derived server-side from the JWT only — no client role headers.
   const headers = {
     'Content-Type': 'application/json',
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    ...(authUser?.role ? { 'x-user-role': authUser.role } : {}),
-    ...(authUser?.id ? { 'x-user-id': authUser.id } : {}),
-    ...(authUser?.email ? { 'x-user-email': authUser.email } : {}),
     ...options.headers
   };
 
@@ -35,11 +32,17 @@ async function request(endpoint, options = {}) {
 
   if (!res.ok) {
     let errorMsg = `HTTP ${res.status}`;
+    let details;
     try {
       const errJson = await res.json();
       if (errJson.error) errorMsg = errJson.error;
+      details = errJson.details;
     } catch { /* empty */ }
-    throw new Error(errorMsg);
+    // Expired/invalid session anywhere except the credential endpoints → global logout.
+    if (res.status === 401 && token && !endpoint.startsWith('/auth/login') && !endpoint.startsWith('/auth/register')) {
+      window.dispatchEvent(new CustomEvent('kyra:unauthorized'));
+    }
+    throw new ApiError(errorMsg, res.status, details);
   }
 
   return res.json();
@@ -72,6 +75,7 @@ export const api = {
   deleteProject: (id)     => request(`/projects/${id}`, { method: 'DELETE' }),
   getTimeline:   (id)     => request(`/projects/${id}/timeline`),
   getActivity:   (id)     => request(`/projects/${id}/activity`),
+  getProjectPermissions: (id) => request(`/projects/${id}/permissions`),
 
   // ── Project Members ───────────────────────────────────────────────────────
   getProjectMembers: (projectId) => request(`/projects/${projectId}/members`),
@@ -118,9 +122,10 @@ export const api = {
   deleteSubtask: (subtaskId) => request(`/tasks/subtasks/${subtaskId}`, { method: 'DELETE' }),
 
   // ── Comments ──────────────────────────────────────────────────────────────
-  addComment: (taskId, content, userId) => request(`/tasks/${taskId}/comments`, {
+  // Author is the authenticated user (server-side); the legacy userId arg is ignored.
+  addComment: (taskId, content) => request(`/tasks/${taskId}/comments`, {
     method: 'POST',
-    body: JSON.stringify({ content, userId })
+    body: JSON.stringify({ content })
   }),
 
   // ── Commits ───────────────────────────────────────────────────────────────
@@ -170,18 +175,27 @@ export const api = {
     return headers;
   },
 
-  aiChat: (message, context) => {
+  // Server builds the AI context from projectId/taskId after checking membership.
+  aiChat: (message, { projectId, taskId } = {}) => {
     return request('/ai/chat', {
       method: 'POST',
       headers: api.getAiHeaders(),
-      body: JSON.stringify({ message, context })
+      body: JSON.stringify({ message, projectId, taskId })
     });
   },
-  aiBreakdown: (featureDescription, projectId, autoCreate = false, defaultAssigneeId) => {
+  // Generates a PREVIEW only — nothing is written until an admin approves.
+  aiBreakdown: (featureDescription, projectId) => {
     return request('/ai/breakdown', {
       method: 'POST',
       headers: api.getAiHeaders(),
-      body: JSON.stringify({ featureDescription, projectId, autoCreate, defaultAssigneeId })
+      body: JSON.stringify({ featureDescription, projectId })
+    });
+  },
+  // Persist exactly the human-reviewed tasks (Admin/Owner only).
+  approveAiTasks: (projectId, tasks, defaultAssigneeId) => {
+    return request('/ai/breakdown/approve', {
+      method: 'POST',
+      body: JSON.stringify({ projectId, tasks, defaultAssigneeId: defaultAssigneeId || null })
     });
   },
   aiSuggestCommit: (data) => {
@@ -210,6 +224,5 @@ export const api = {
   },
 
   // ── Users ─────────────────────────────────────────────────────────────────
-  getUsers:   ()     => request('/users'),
-  createUser: (data) => request('/users', { method: 'POST', body: JSON.stringify(data) }),
+  getUsers: () => request('/users'),
 };

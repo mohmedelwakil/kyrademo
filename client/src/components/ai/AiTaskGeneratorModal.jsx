@@ -9,15 +9,19 @@ import {
 } from 'lucide-react';
 import { useProject } from '../../context/ProjectContext';
 import { api } from '../../api';
+import { useProjectPermissions } from '../../features/auth/permissions';
+import { AdminOnlyHint } from '../../features/auth/Can';
 
 export default function AiTaskGeneratorModal() {
   const {
     isAiGeneratorOpen,
     setIsAiGeneratorOpen,
     activeProject,
-    activeUser,
     refreshProjectData
   } = useProject();
+  const { can } = useProjectPermissions();
+  const canApprove = can('ai:approve');
+  const [error, setError] = useState('');
 
   const [activeProvider, setActiveProvider] = useState(() => localStorage.getItem('kyra_ai_provider') || 'ollama');
   const [promptText, setPromptText] = useState('');
@@ -38,9 +42,11 @@ export default function AiTaskGeneratorModal() {
 
     try {
       setIsGenerating(true);
-      const res = await api.aiBreakdown(promptText.trim(), activeProject?.id, false);
+      setError('');
+      const res = await api.aiBreakdown(promptText.trim(), activeProject?.id);
       setGeneratedTasks(res.tasks || []);
     } catch (err) {
+      setError(err.message);
       console.error('Failed to generate tasks:', err);
     } finally {
       setIsGenerating(false);
@@ -48,11 +54,13 @@ export default function AiTaskGeneratorModal() {
   };
 
   const handleAddAllToBoard = async () => {
-    if (!activeProject || generatedTasks.length === 0) return;
+    if (!activeProject || generatedTasks.length === 0 || !canApprove) return;
 
     try {
       setIsAddingToBoard(true);
-      await api.aiBreakdown(promptText.trim(), activeProject.id, true, activeUser?.id);
+      setError('');
+      // Human-in-the-loop: persist exactly the previewed tasks (no regeneration).
+      await api.approveAiTasks(activeProject.id, generatedTasks);
 
       confetti({
         particleCount: 60,
@@ -66,6 +74,7 @@ export default function AiTaskGeneratorModal() {
       setGeneratedTasks([]);
       setPromptText('');
     } catch (err) {
+      setError(err.message);
       console.error('Failed to save generated tasks to board:', err);
     } finally {
       setIsAddingToBoard(false);
@@ -196,6 +205,12 @@ export default function AiTaskGeneratorModal() {
                     <div className="flex items-center justify-between">
                       <h4 className="font-semibold text-slate-900 dark:text-zinc-100 text-sm">{t.title}</h4>
                       <div className="flex items-center gap-2">
+                        <span
+                          className="inline-flex items-center gap-1 rounded-full border border-cyan-400/40 bg-cyan-400/10 px-2 py-0.5 text-[10px] font-bold text-cyan-800 dark:text-cyan-200"
+                          title="AI-generated suggestion — pending human approval"
+                        >
+                          <Sparkles className="h-3 w-3" aria-hidden="true" /> AI · Pending
+                        </span>
                         <span className="glass-subpanel rounded px-1.5 py-0.5 font-mono text-[10px] text-slate-700 dark:text-zinc-300 font-semibold">
                           {t.storyPoints || 3} pts
                         </span>
@@ -213,7 +228,7 @@ export default function AiTaskGeneratorModal() {
                         {t.subtasks.map((st, sIdx) => (
                           <div key={sIdx} className="flex items-center gap-2 text-[11px] text-slate-800 dark:text-zinc-200">
                             <span className="h-1.5 w-1.5 rounded-full bg-kyra-600 dark:bg-sky-400 shrink-0"></span>
-                            <span>{st}</span>
+                            <span>{typeof st === 'string' ? st : st.title}</span>
                           </div>
                         ))}
                       </div>
@@ -226,18 +241,28 @@ export default function AiTaskGeneratorModal() {
         </div>
 
         {generatedTasks.length > 0 && (
-          <div className="glass-column-header border-t glass-divider p-4 flex items-center justify-between">
+          <div className="glass-column-header border-t glass-divider p-4 flex items-center justify-between gap-3">
             <span className="text-xs text-slate-700 dark:text-zinc-300">
-              Will be added to <strong className="text-slate-900 dark:text-zinc-100">{activeProject?.title}</strong> in <strong>To Do</strong>
+              {error ? (
+                <span role="alert" className="text-rose-700 dark:text-rose-300">{error}</span>
+              ) : canApprove ? (
+                <>Review, then approve into <strong className="text-slate-900 dark:text-zinc-100">{activeProject?.title}</strong> → <strong>To Do</strong></>
+              ) : (
+                <>Suggestions are previews. A Project Owner or Admin must approve them.</>
+              )}
             </span>
-            <button
-              onClick={handleAddAllToBoard}
-              disabled={isAddingToBoard}
-              className="app-btn-primary rounded-xl px-5 py-2 text-xs"
-            >
-              <CheckCircle2 className="h-4 w-4" />
-              <span>{isAddingToBoard ? 'Adding to Board...' : 'Add All to Kanban Board'}</span>
-            </button>
+            {canApprove ? (
+              <button
+                onClick={handleAddAllToBoard}
+                disabled={isAddingToBoard}
+                className="app-btn-primary rounded-xl px-5 py-2 text-xs"
+              >
+                <CheckCircle2 className="h-4 w-4" />
+                <span>{isAddingToBoard ? 'Approving...' : 'Approve & Add to Board'}</span>
+              </button>
+            ) : (
+              <AdminOnlyHint label="Approval: admins only" />
+            )}
           </div>
         )}
       </div>

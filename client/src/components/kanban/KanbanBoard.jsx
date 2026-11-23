@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useRef, useCallback, useEffect } from 'react';
+import { useProjectPermissions } from '../../features/auth/permissions';
 import confetti from 'canvas-confetti';
 import {
   DndContext,
@@ -118,6 +119,8 @@ export default function KanbanBoard() {
     refreshProjectData
   } = useProject();
   const { isDark } = useTheme();
+  const { can, canProgressTask } = useProjectPermissions();
+  const canCreateTask = can('task:create');
 
   const [activeTaskId, setActiveTaskId] = useState(null);
   const [overColumnId, setOverColumnId] = useState(null);
@@ -305,6 +308,8 @@ export default function KanbanBoard() {
   }, [clearScheduledTimers, scheduleTimeout]);
 
   const handleStatusChange = async (taskId, newStatus) => {
+    const target = tasks.find((t) => t.id === taskId);
+    if (!target || !canProgressTask(target)) return;
     try {
       setTasks((prev) =>
         prev.map((t) => (t.id === taskId ? { ...t, status: newStatus } : t))
@@ -496,6 +501,11 @@ export default function KanbanBoard() {
     setOverColumnId(null);
 
     if (!active?.id || !resolvedColumn) return;
+    const draggedTask = tasks.find((t) => t.id === active.id);
+    if (draggedTask && !canProgressTask(draggedTask)) {
+      refreshProjectData(); // discard any optimistic column move
+      return;
+    }
 
     setTasks((prev) =>
       prev.map((t) => (t.id === active.id && t.status !== resolvedColumn ? { ...t, status: resolvedColumn } : t))
@@ -699,6 +709,7 @@ export default function KanbanBoard() {
             <span className="sm:hidden">AI Tasks</span>
           </button>
 
+          {canCreateTask && (
           <button
             onClick={() => setIsCreateTaskModalOpen(true)}
             className="app-btn-primary rounded-xl px-3.5 py-2 text-xs"
@@ -706,6 +717,7 @@ export default function KanbanBoard() {
             <Plus className="h-3.5 w-3.5" />
             <span>Add Task</span>
           </button>
+          )}
         </div>
       </div>
 
@@ -748,7 +760,7 @@ export default function KanbanBoard() {
                     onHoverTask={setHoveredTaskId}
                     onColumnScroll={bumpLayoutTick}
                     onStatusChange={handleStatusChange}
-                    onCreateTask={() => setIsCreateTaskModalOpen(true)}
+                    onCreateTask={canCreateTask ? () => setIsCreateTaskModalOpen(true) : undefined}
                   />
                 );
               })}

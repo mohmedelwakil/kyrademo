@@ -16,6 +16,7 @@ import {
   Users,
 } from 'lucide-react';
 import { useProject } from '../../context/ProjectContext';
+import { Can } from '../../features/auth/Can';
 import { useAuth } from '../../context/AuthContext';
 import ThemeSwitcher from './ThemeSwitcher';
 import FileMenuDropdown from './FileMenuDropdown';
@@ -160,14 +161,16 @@ export default function Navbar({ onToggleMobileMenu, isMobileMenuOpen, onOpenNew
               <span>AI</span>
             </button>
 
-            {/* Create Task */}
-            <button
-              onClick={() => setIsCreateTaskModalOpen(true)}
-              className="app-btn-primary px-3.5 py-1.5 text-xs rounded-xl"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Create</span>
-            </button>
+            {/* Create Task — admins only */}
+            <Can perform="task:create">
+              <button
+                onClick={() => setIsCreateTaskModalOpen(true)}
+                className="app-btn-primary px-3.5 py-1.5 text-xs rounded-xl"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Create</span>
+              </button>
+            </Can>
 
             {/* AI Copilot Toggle */}
             <button

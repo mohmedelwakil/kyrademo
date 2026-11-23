@@ -81,7 +81,7 @@ GEMINI_API_KEY="your-gemini-api-key-here"
 ```bash
 npm run seed
 ```
-This populates sample university graduation capstone (`SmartCampus AI`) and startup SaaS (`PulseTrack Health`) projects with realistic tasks, timeline dates, team personas (password: `demo123`), virtual code repositories, commits, and chat streams.
+This populates sample university graduation capstone (`SmartCampus AI`) and startup SaaS (`PulseTrack Health`) projects with realistic tasks, timeline dates, team personas (password: `demo123`; log in through the normal sign-in form), virtual code repositories, commits, and chat streams.
 
 ### 4. Run the Application
 ```bash
@@ -140,22 +140,47 @@ The entire application will be live at **`http://localhost:5000`**.
 
 ## 📡 API Endpoints Reference
 
-| Method | Endpoint | Description |
+All endpoints except `/api/health`, `/api/auth/login` and `/api/auth/register` require `Authorization: Bearer <JWT>`.
+Project-scoped endpoints additionally require an **active membership** in that project (non-members get `404`).
+
+| Method | Endpoint | Minimum project role |
 |---|---|---|
-| `POST` | `/api/auth/login` | Authenticate with email and password |
-| `POST` | `/api/auth/register` | Register a new user account |
-| `POST` | `/api/auth/demo-login` | 1-click instant login as seeded demo persona |
-| `GET` | `/api/auth/me` | Fetch authenticated user profile & stats |
-| `PUT` | `/api/auth/profile` | Update user name, role, bio, and university |
-| `GET` | `/api/projects` | List all projects with progress stats |
-| `GET` | `/api/projects/:id/timeline` | Fetch tasks structured for Gantt roadmap |
-| `GET` | `/api/projects/:id/activity` | 7-day velocity chart data and audit stream |
-| `GET` | `/api/tasks?projectId=...` | List project tasks with filters |
-| `PUT` | `/api/tasks/:id/status` | Update task status (Kanban move) |
-| `POST` | `/api/commits` | Create Git commit and auto-resolve linked task |
-| `GET` | `/api/repo/:projectId/files` | Get project file tree |
-| `POST` | `/api/ai/chat` | Orbit AI conversational copilot |
-| `POST` | `/api/ai/breakdown` | Decompose feature into structured tasks |
+| `POST` | `/api/auth/login` · `/api/auth/register` | — (public, rate-limited) |
+| `GET` | `/api/auth/me` · `PUT`/`DELETE /api/auth/profile` | authenticated |
+| `GET` | `/api/projects` | authenticated (only your projects) |
+| `POST` | `/api/projects` | authenticated (creator becomes **Owner**) |
+| `GET` | `/api/projects/:id` · `/timeline` · `/activity` · `/members` · `/permissions` | Viewer |
+| `PUT`/`DELETE` | `/api/projects/:id` | Admin |
+| `POST`/`PATCH`/`DELETE` | `/api/projects/:id/members[/:memberId]` | Admin (only Owners can grant/modify Owner) |
+| `GET` | `/api/tasks?projectId=…` · `/api/tasks/:id` | Viewer |
+| `POST`/`DELETE` | `/api/tasks` · `/api/tasks/:id` | Admin |
+| `PUT` | `/api/tasks/:id` | Admin (Developers: `status`/`order` on **own** tasks only) |
+| `PUT` | `/api/tasks/:id/status` | Developer on own task · Admin on any |
+| `POST` | `/api/tasks/:id/comments` | Developer |
+| `POST`/`PUT`/`DELETE` | subtasks | Developer on own task · Admin on any |
+| `GET`/`POST` | `/api/commits` | Viewer / Developer (auto-resolve only for assignee or Admin) |
+| `GET`/`POST`/`DELETE` | `/api/repo/:projectId/…` | Viewer / Developer (`import` with `replace`: Admin) |
+| `GET`/`POST` | `/api/chat/:projectId` | Viewer |
+| `POST` | `/api/ai/breakdown` | Developer (preview only, never writes) |
+| `POST` | `/api/ai/breakdown/approve` | Admin (persists the human-reviewed tasks) |
+
+### 🔐 Roles & security model
+
+| Role | Can |
+|---|---|
+| **Owner** | Everything an Admin can, plus grant/revoke Owner and modify other Owners |
+| **Admin** | Manage members & roles, project settings, sprints, create/edit/delete/assign tasks, approve AI output |
+| **Developer** | Progress own assigned tasks, comment, manage subtasks on own tasks, commit, edit repo files |
+| **Viewer** | Read-only access to boards, Control Tree, files, analytics; team chat |
+
+- Roles come only from the server-side `ProjectMember` row — client headers/body role fields are ignored.
+- Socket.io handshakes require the JWT; `join:project` checks membership; removed members are evicted from rooms.
+- Responses never include password hashes; file paths are normalized to POSIX and `..` traversal is rejected.
+- Ollama URLs are restricted to `OLLAMA_ALLOWED_HOSTS`; Gemini keys travel in a header, never the URL.
+- Known gap: email addresses are not verified, so a pending email invite attaches to whoever registers that email.
+  Prefer inviting registered users by **User ID**.
+
+Run the RBAC/security suite with `npm test --prefix server`.
 
 ---
 

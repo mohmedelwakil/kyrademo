@@ -15,14 +15,22 @@ import { useProject } from '../../context/ProjectContext';
 import { useAuth } from '../../context/AuthContext';
 import { api } from '../../api';
 
-const ROLES = ['Lead', 'Developer', 'Designer', 'QA Engineer', 'Product Owner', 'Viewer'];
+import { useProjectPermissions, ROLE_LABELS, normalizeRole } from '../../features/auth/permissions';
+import { AdminOnlyHint } from '../../features/auth/Can';
+
+const ROLE_FILTERS = ['OWNER', 'ADMIN', 'DEVELOPER', 'VIEWER'];
 
 export default function ProjectMembersModal({ isOpen, onClose }) {
   const { activeProject, projectMembers, refreshMembers } = useProject();
   const { user: currentUser } = useAuth();
+  const perms = useProjectPermissions();
+  const canManage = perms.can('members:manage');
+  // Admins cannot modify Owners; only Owners can grant Owner.
+  const canEditMember = (m) => canManage && (normalizeRole(m.role) !== 'OWNER' || perms.role === 'OWNER');
+  const roleOptionDisabled = (r) => r === 'OWNER' && perms.role !== 'OWNER';
 
   const [email, setEmail] = useState('');
-  const [role, setRole] = useState('Developer');
+  const [role, setRole] = useState('DEVELOPER');
   const [name, setName] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [inviteSuccess, setInviteSuccess] = useState(null);
@@ -33,7 +41,7 @@ export default function ProjectMembersModal({ isOpen, onClose }) {
 
   const handleSendInvite = async (e) => {
     e.preventDefault();
-    if (!email.trim() || !email.includes('@')) {
+    if (!email.trim()) {
       setActionError('Please provide a valid email address');
       return;
     }
@@ -42,7 +50,8 @@ export default function ProjectMembersModal({ isOpen, onClose }) {
       setIsSubmitting(true);
       setActionError('');
       const res = await api.addProjectMember(activeProject.id, {
-        email: email.trim().toLowerCase(),
+        // Invite by email, or by a registered user's unique User ID
+        ...(email.includes('@') ? { email: email.trim().toLowerCase() } : { userId: email.trim() }),
         role,
         name: name.trim(),
         inviterName: currentUser?.name || 'Project Admin'
@@ -144,13 +153,14 @@ export default function ProjectMembersModal({ isOpen, onClose }) {
               </h3>
             </div>
 
+            {canManage ? (
             <form onSubmit={handleSendInvite} className="space-y-3">
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
                 <div className="sm:col-span-6">
                   <input
-                    type="email"
+                    type="text"
                     required
-                    placeholder="colleague@university.edu"
+                    placeholder="Email or User ID"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     className="app-input py-2 text-xs"
@@ -163,9 +173,9 @@ export default function ProjectMembersModal({ isOpen, onClose }) {
                     onChange={(e) => setRole(e.target.value)}
                     className="glass-control w-full rounded-xl px-3 py-2 text-xs focus:outline-none font-medium"
                   >
-                    {ROLES.map((r) => (
-                      <option key={r} value={r}>
-                        {r}
+                    {ROLE_FILTERS.map((r) => (
+                      <option key={r} value={r} disabled={roleOptionDisabled(r)}>
+                        {ROLE_LABELS[r]}
                       </option>
                     ))}
                   </select>
@@ -208,6 +218,9 @@ export default function ProjectMembersModal({ isOpen, onClose }) {
                 </div>
               )}
             </form>
+            ) : (
+              <div className="py-2"><AdminOnlyHint label="Only Owners & Admins can invite members" /></div>
+            )}
           </div>
 
           <div className="space-y-3">
@@ -248,7 +261,7 @@ export default function ProjectMembersModal({ isOpen, onClose }) {
                         <span className="font-bold text-slate-900 dark:text-zinc-100 truncate">
                           {member.name}
                         </span>
-                        {member.status === 'INVITED' && (
+                        {canManage && member.status === 'INVITED' && (
                           <span className="glass-badge inline-flex items-center gap-1 rounded px-1.5 py-0.2 text-[9px] font-bold">
                             <Clock className="h-2.5 w-2.5" />
                             Pending
@@ -258,23 +271,28 @@ export default function ProjectMembersModal({ isOpen, onClose }) {
                       <p className="text-[11px] text-slate-600 dark:text-zinc-400 truncate">
                         {member.email}
                       </p>
+                      {member.userId && (
+                        <p className="font-mono text-[10px] text-slate-500 dark:text-zinc-500 truncate" title="Unique User ID">ID: {member.userId}</p>
+                      )}
                     </div>
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0">
                     <select
-                      value={member.role}
+                      value={member.projectRole || normalizeRole(member.role)}
                       onChange={(e) => handleRoleChange(member.id, e.target.value)}
+                      disabled={!canEditMember(member)}
+                      title={canEditMember(member) ? 'Change project role' : 'Only Owners & Admins can change roles'}
                       className="glass-control rounded-lg px-2.5 py-1 text-xs focus:outline-none font-medium"
                     >
-                      {ROLES.map((r) => (
-                        <option key={r} value={r}>
-                          {r}
+                      {ROLE_FILTERS.map((r) => (
+                        <option key={r} value={r} disabled={roleOptionDisabled(r)}>
+                          {ROLE_LABELS[r]}
                         </option>
                       ))}
                     </select>
 
-                    {member.status === 'INVITED' && (
+                    {canManage && member.status === 'INVITED' && (
                       <button
                         type="button"
                         onClick={() => handleResendInvite(member.id)}
@@ -285,6 +303,7 @@ export default function ProjectMembersModal({ isOpen, onClose }) {
                       </button>
                     )}
 
+                    {canEditMember(member) && (
                     <button
                       type="button"
                       onClick={() => handleRemoveMember(member.id, member.name)}
@@ -293,6 +312,7 @@ export default function ProjectMembersModal({ isOpen, onClose }) {
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
+                    )}
                   </div>
                 </div>
               ))}
