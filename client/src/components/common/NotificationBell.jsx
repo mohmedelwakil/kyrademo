@@ -20,6 +20,7 @@ export default function NotificationBell() {
   const [isOpen, setIsOpen] = useState(false);
   const [pos, setPos] = useState({ top: 0, right: 0 });
   const btnRef = useRef(null);
+  const panelRef = useRef(null);
   const { activeProject } = useWorkspace();
   const { tasks } = useBoard();
   const { setSelectedTask } = useProjectActions();
@@ -52,7 +53,13 @@ export default function NotificationBell() {
 
   useEffect(() => {
     if (!isOpen) return undefined;
-    const onKey = (e) => e.key === 'Escape' && setIsOpen(false);
+    // Keyboard users land in the panel (it is portalled to the end of <body>).
+    requestAnimationFrame(() => panelRef.current?.querySelector('button')?.focus());
+    const onKey = (e) => {
+      if (e.key !== 'Escape') return;
+      setIsOpen(false);
+      btnRef.current?.focus();
+    };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [isOpen]);
@@ -114,6 +121,7 @@ export default function NotificationBell() {
           <>
             <div className="fixed inset-0 z-[9000]" onClick={() => setIsOpen(false)} />
             <div
+              ref={panelRef}
               role="dialog"
               aria-label="Notifications"
               style={{ top: pos.top, right: pos.right, transformOrigin: 'top right' }}

@@ -4,7 +4,6 @@ import {
   Kanban,
   ListTodo,
   Code2,
-  GitCommit,
   MessageSquare,
   BarChart3,
   Calendar,

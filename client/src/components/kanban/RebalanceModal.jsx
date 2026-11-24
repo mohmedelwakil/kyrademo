@@ -31,7 +31,7 @@ export default function RebalanceModal({ projectId, onClose }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [busy, onClose]);
 
-  const name = (id) => data?.members.find((m) => m.userId === id)?.name || 'Unassigned';
+  const name = (id) => (id ? data?.members.find((m) => m.userId === id)?.name || 'Former member' : 'Unassigned');
   const max = Math.max(1, ...(data?.members || []).flatMap((m) => [m.before, m.after]));
   const toggle = (id) =>
     setKept((prev) => {

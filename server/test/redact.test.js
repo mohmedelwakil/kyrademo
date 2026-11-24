@@ -33,3 +33,26 @@ test('leaves ordinary text and env references alone', () => {
   assert.equal(r.count, 0);
   assert.equal(r.text, text);
 });
+
+test('prompts leave the server redacted', async () => {
+  const { callModel, generateAiChatResponse } = await import('../src/services/aiService.js');
+  const secret = 'sk_live_' + 'z'.repeat(24);
+  const sent = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    sent.push(String(init?.body));
+    return new Response(JSON.stringify({ message: { content: 'ok' } }), { status: 200 });
+  };
+  try {
+    const cfg = { provider: 'ollama', ollamaUrl: 'http://127.0.0.1:9', ollamaModel: 'm' };
+    await callModel({ system: 's', prompt: `use ${secret}`, ...cfg });
+    await generateAiChatResponse({ message: `my key is ${secret}`, ...cfg });
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+  assert.equal(sent.length, 2);
+  for (const body of sent) {
+    assert.ok(!body.includes(secret), 'secret left the server');
+    assert.ok(body.includes('[REDACTED:stripe-key]'));
+  }
+});

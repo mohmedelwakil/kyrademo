@@ -254,7 +254,7 @@ real enums unchanged on PostgreSQL.
 - Known gap: email addresses are not verified, so a pending email invite attaches to whoever registers that email.
   Prefer inviting registered users by **User ID**.
 
-Run the RBAC/security suite with `npm test --prefix server`.
+Run the server tests (RBAC matrix, security, branching, realtime, AI review flows) with `npm test --prefix server`, and lint both packages with `npm run lint --prefix server` and `npm run lint --prefix client`. Phase-by-phase changes are in [CHANGELOG.md](CHANGELOG.md).
 
 ---
 

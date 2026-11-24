@@ -183,6 +183,32 @@ describe('workload rebalancer', () => {
     assert.ok(spread <= 3, `loads end close: ${JSON.stringify(after)}`);
   });
 
+  test('work owned by a former member is suggested with its real owner', () => {
+    const members = [{ userId: 'a', name: 'A', skills: [] }];
+    const { moves } = plan(members, [{ id: '1', key: 'T-1', title: 'x', status: 'TODO', storyPoints: 3, assigneeId: 'gone' }]);
+    assert.equal(moves[0].fromUserId, 'gone', 'apply() must be able to match the current assignee');
+    assert.equal(moves[0].toUserId, 'a');
+  });
+
+  test('apply reports a move it cannot make instead of stopping halfway', async () => {
+    const t = await newTask('reassign me', { assigneeId: ids.dev, storyPoints: 2 });
+    const outsider = await prisma.user.create({ data: { name: 'h_out', email: 'h_out@kyra.test', password: 'x', role: 'Engineer', avatar: '' } });
+    const t2 = await newTask('then me', { assigneeId: ids.dev, storyPoints: 2 });
+    const res = await api('POST', `/projects/${ids.project}/rebalance`, {
+      token: tokens.owner,
+      body: {
+        moves: [
+          { taskId: t.id, fromUserId: ids.dev, toUserId: outsider.id },
+          { taskId: t2.id, fromUserId: ids.dev, toUserId: ids.dev2 }
+        ]
+      }
+    });
+    assert.equal(res.status, 200, res.text);
+    assert.deepEqual(res.body.applied, [t2.key]);
+    assert.equal(res.body.skipped[0].taskKey, t.key);
+    assert.equal((await prisma.task.findUnique({ where: { id: t.id } })).assigneeId, ids.dev);
+  });
+
   test('suggest is admin-only and writes nothing; apply skips stale moves', async () => {
     const a = await newTask('heavy one', { assigneeId: ids.dev, storyPoints: 8 });
     const b = await newTask('heavy two', { assigneeId: ids.dev, storyPoints: 8 });

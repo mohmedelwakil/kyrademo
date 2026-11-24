@@ -28,3 +28,5 @@ test-branching.db
 test-branching.db-journal
 test-hitl.db
 test-hitl.db-journal
+test-matrix.db
+test-matrix.db-journal

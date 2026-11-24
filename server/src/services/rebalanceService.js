@@ -33,7 +33,9 @@ export function plan(members, tasks) {
     if (from) load.set(from, load.get(from) - task.storyPoints);
     load.set(toUserId, load.get(toUserId) + task.storyPoints);
     owner.set(task.id, toUserId);
-    moves.push({ taskId: task.id, taskKey: task.key, title: task.title, points: task.storyPoints, fromUserId: from, toUserId, reason });
+    moves.push({ taskId: task.id, taskKey: task.key, title: task.title, points: task.storyPoints,
+      // The real assignee (possibly a former member), so apply() can confirm nothing changed.
+      fromUserId: from ?? task.assigneeId ?? null, toUserId, reason });
   };
 
   // 1. Unstarted work nobody owns: biggest first, to whoever ends up least loaded (skills count as 3 points).
@@ -43,7 +45,7 @@ export function plan(members, tasks) {
     const best = members
       .map((m) => ({ m, hits: skillHits(task, m.skills), load: load.get(m.userId) }))
       .sort((a, b) => a.load - a.hits.length * 3 - (b.load - b.hits.length * 3))[0];
-    move(task, best.m.userId, best.hits.length ? `Unassigned; matches ${best.m.name}'s ${best.hits.join(', ')}` : `Unassigned; ${best.m.name} has the lightest load`);
+    move(task, best.m.userId, best.hits.length ? `${task.assigneeId ? 'Owner is no longer a contributor' : 'Unassigned'}; matches ${best.m.name}'s ${best.hits.join(', ')}` : `${task.assigneeId ? 'Owner is no longer a contributor' : 'Unassigned'}; ${best.m.name} has the lightest load`);
   }
 
   // 2. Even out: shift unstarted work from the heaviest to the lightest while it narrows the gap.
@@ -109,7 +111,13 @@ export async function apply(actor, projectId, moves) {
       skipped.push({ taskKey: task.key, reason: 'Changed since the suggestion was made' });
       continue;
     }
-    applied.push(await taskService.update(actor, task, { assigneeId: m.toUserId }));
+    try {
+      applied.push(await taskService.update(actor, task, { assigneeId: m.toUserId }));
+    } catch (err) {
+      // e.g. the new assignee left the project meanwhile: report it, keep going.
+      if (err.status !== 400) throw err;
+      skipped.push({ taskKey: task.key, reason: err.message });
+    }
   }
   return { applied: applied.map((t) => t.key), skipped };
 }

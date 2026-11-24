@@ -45,7 +45,10 @@ export async function update(actor, sprint, changes) {
 }
 
 export async function start(actor, sprint) {
-  const started = await prisma.$transaction(async (tx) => {
+  // Serializable: on Postgres two admins starting different sprints at once would
+  // otherwise both pass the "no active sprint" check. One is aborted (P2034) instead.
+  const started = await prisma
+    .$transaction(async (tx) => {
     const active = await tx.sprint.findFirst({ where: { projectId: sprint.projectId, status: 'ACTIVE' }, select: { name: true } });
     if (active) throw conflict(`"${active.name}" is still active. Complete it before starting another sprint.`);
     const { count } = await tx.sprint.updateMany({
@@ -54,7 +57,11 @@ export async function start(actor, sprint) {
     });
     if (!count) throw conflict('Only a planned sprint can be started');
     return tx.sprint.findUnique({ where: { id: sprint.id } });
-  });
+    }, { isolationLevel: 'Serializable' })
+    .catch((err) => {
+      if (err.code === 'P2034') throw conflict('Another sprint was started at the same time. Refresh and try again.');
+      throw err;
+    });
   publish(started);
   await tellTeam(actor, started, `Sprint started: ${started.name}`);
   return started;

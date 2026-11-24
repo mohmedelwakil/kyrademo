@@ -193,7 +193,7 @@ async function main() {
     }
   });
 
-  const task3 = await prisma.task.create({
+  await prisma.task.create({
     data: {
       key: 'CAMPUS-103',
       title: 'Build Interactive Kanban Board with Column Transitions',
@@ -217,7 +217,7 @@ async function main() {
     }
   });
 
-  const task4 = await prisma.task.create({
+  await prisma.task.create({
     data: {
       key: 'CAMPUS-104',
       title: 'Code Repository Explorer & File Upload System',
@@ -241,7 +241,7 @@ async function main() {
     }
   });
 
-  const task5 = await prisma.task.create({
+  await prisma.task.create({
     data: {
       key: 'CAMPUS-105',
       title: 'Team Channel Chat with Real-time WebSockets',
@@ -265,7 +265,7 @@ async function main() {
     }
   });
 
-  const task6 = await prisma.task.create({
+  await prisma.task.create({
     data: {
       key: 'CAMPUS-106',
       title: 'Export Final Capstone Report & Sprint Velocity Metrics',

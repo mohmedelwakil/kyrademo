@@ -14,6 +14,7 @@ export default function ThemeSwitcher() {
   const [isOpen, setIsOpen] = useState(false);
   const [menuPos, setMenuPos] = useState({ top: 0, right: 0 });
   const btnRef = useRef(null);
+  const menuRef = useRef(null);
 
   const ActiveIcon = THEME_ICONS[theme] || Snowflake;
   const activeMeta = themes.find((t) => t.id === theme) || themes[0];
@@ -37,8 +38,13 @@ export default function ThemeSwitcher() {
 
   useEffect(() => {
     if (!isOpen) return;
+    // Focus the selected theme so the menu is usable from the keyboard.
+    requestAnimationFrame(() => (menuRef.current?.querySelector('[aria-checked="true"]') || menuRef.current?.querySelector('button'))?.focus());
     const handleKey = (e) => {
-      if (e.key === 'Escape') setIsOpen(false);
+      if (e.key === 'Escape') {
+        setIsOpen(false);
+        btnRef.current?.focus();
+      }
     };
     const handleResize = () => updatePosition();
     window.addEventListener('keydown', handleKey);
@@ -85,6 +91,7 @@ export default function ThemeSwitcher() {
               onClick={() => setIsOpen(false)}
             />
             <div
+              ref={menuRef}
               role="menu"
               style={{
                 top: menuPos.top,

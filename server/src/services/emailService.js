@@ -90,6 +90,8 @@ export const emailService = {
       to: toEmail,
       inviteToken,
       inviteUrl,
+      // The rendered email, so a real mail transport can send exactly this.
+      html: htmlContent,
       sentAt: new Date().toISOString()
     };
   }

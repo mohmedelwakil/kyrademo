@@ -244,7 +244,9 @@ export async function listOllamaModels(baseUrl = 'http://localhost:11434') {
         modified_at: m.modified_at
       }));
     }
-  } catch (_) {}
+  } catch (_) {
+    // Ollama unreachable: report no models.
+  }
   return [];
 }
 
@@ -363,7 +365,6 @@ User Message: ${message}`);
  */
 export async function breakDownFeatureWithAi({
   featureDescription,
-  projectKey = 'CAMPUS',
   provider = 'ollama',
   apiKey = '',
   geminiModel = 'gemini-2.5-flash',
