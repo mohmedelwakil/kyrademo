@@ -164,8 +164,9 @@ const CARD_CONTENT = (
       )}
 
       {/* Footer */}
-      <div className="flex items-center justify-between pt-2 border-t glass-divider text-[11px] text-slate-600 dark:text-zinc-400">
-        <div className="flex items-center gap-2.5">
+      <div className="flex items-center justify-between gap-1.5 pt-2 border-t glass-divider text-[11px] text-slate-600 dark:text-zinc-400">
+        {/* Left side gives way in narrow columns so the assignee avatar is never clipped. */}
+        <div className="flex min-w-0 items-center gap-2.5 overflow-hidden">
           {totalSubtasks > 0 && (
             <div className="flex items-center gap-1 text-[10px] font-medium" title={`${completedSubtasks}/${totalSubtasks} subtasks completed`}>
               <CheckSquare className="h-3 w-3 text-kyra-600 dark:text-sky-400" />
@@ -180,16 +181,16 @@ const CARD_CONTENT = (
                 e.stopPropagation();
                 openCommitModalWithTask(task);
               }}
-              className="flex items-center gap-1 text-[10px] text-kyra-700 dark:text-sky-400 hover:text-kyra-900 dark:hover:text-sky-300 transition-colors font-semibold"
+              className="flex min-w-0 items-center gap-1 rounded p-0.5 text-[10px] text-kyra-700 dark:text-sky-400 hover:text-kyra-900 dark:hover:text-sky-300 transition-colors font-semibold"
               title="Upload code / commit to mark this task done"
+              aria-label="Commit code for this task"
             >
-              <UploadCloud className="h-3 w-3" />
-              <span className="hidden sm:inline">Commit</span>
+              <UploadCloud className="h-3.5 w-3.5 shrink-0" />
             </button>
           )}
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1.5">
           <button
             onPointerDown={(e) => e.stopPropagation()}
             onClick={(e) => {

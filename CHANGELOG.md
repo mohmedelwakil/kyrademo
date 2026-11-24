@@ -12,6 +12,7 @@ The production refactor, one commit per phase. Each commit is a rollback point.
   - Starting a sprint runs at Serializable isolation, so on Postgres two admins can't make two sprints active at once.
   - A test now proves prompts are redacted on the way out (it stubs `fetch` and inspects the request body).
   - The notification panel and theme menu move keyboard focus into themselves and return it on Escape.
+- **Visual check in Chrome (Icy Cool, Mist Frost, True Dark):** board, backlog and Control Tree. Fixed the assignee avatar being clipped in narrow board columns (the card footer now gives way and the commit button is icon-only). Updated the theme menu copy and swatches, which still described the old Mist and Dark palettes.
 - 99 server tests pass. The client builds.
 
 ## Phase 7 — Human-in-the-loop AI, sprints, blockers, notifications

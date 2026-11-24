@@ -16,18 +16,18 @@ export const THEME_OPTIONS = [
   {
     id: 'mist',
     name: 'Mist Frost',
-    description: 'Deep glacial mist with high-contrast glass',
-    previewBg: '#c3d7eb',
-    previewGlass: 'rgba(240,247,255,0.72)',
-    previewAccent: '#1c4c8e',
+    description: 'Soft silver-slate daylight glass',
+    previewBg: '#cdd4dd',
+    previewGlass: 'rgba(238,241,245,0.75)',
+    previewAccent: '#334155',
   },
   {
     id: 'dark',
     name: 'True Dark',
-    description: 'Obsidian black with dark frosted glass layers',
+    description: 'Smoked-ice glass on black, cyan rim light',
     previewBg: '#0a0a0a',
-    previewGlass: 'rgba(26,26,30,0.88)',
-    previewAccent: '#60a5fa',
+    previewGlass: 'rgba(18,22,28,0.85)',
+    previewAccent: '#67e8f9',
   },
 ];
 
