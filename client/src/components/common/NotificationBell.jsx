@@ -3,7 +3,10 @@ import { createPortal } from 'react-dom';
 import { Bell, CheckCheck } from 'lucide-react';
 import { api } from '../../api';
 import { socket } from '../../socket';
-import { useBoard, useProjectActions, useWorkspace } from '../../context/ProjectContext';
+import { useProjectActions, useWorkspace } from '../../context/ProjectContext';
+
+// Notices whose entityId may be a task (blockers point at their task when they have one).
+const TASK_NOTICES = new Set(['TASK_ASSIGNED', 'BLOCKER_REPORTED', 'BLOCKER_RESOLVED']);
 
 const timeAgo = (iso) => {
   const s = Math.max(1, Math.round((Date.now() - new Date(iso)) / 1000));
@@ -22,7 +25,6 @@ export default function NotificationBell() {
   const btnRef = useRef(null);
   const panelRef = useRef(null);
   const { activeProject } = useWorkspace();
-  const { tasks } = useBoard();
   const { setSelectedTask } = useProjectActions();
 
   const load = useCallback(async () => {
@@ -54,7 +56,7 @@ export default function NotificationBell() {
   useEffect(() => {
     if (!isOpen) return undefined;
     // Keyboard users land in the panel (it is portalled to the end of <body>).
-    requestAnimationFrame(() => panelRef.current?.querySelector('button')?.focus());
+    requestAnimationFrame(() => (panelRef.current?.querySelector('button') ?? panelRef.current)?.focus());
     const onKey = (e) => {
       if (e.key !== 'Escape') return;
       setIsOpen(false);
@@ -86,12 +88,16 @@ export default function NotificationBell() {
     }
   };
 
-  const open = (n) => {
+  // Looked up on click rather than read from the board, so the bell does not
+  // re-render on every board change. Only tasks in the open project are shown.
+  const open = async (n) => {
     if (!n.readAt) markRead([n.id]);
-    const task = n.projectId === activeProject?.id && tasks.find((t) => t.id === n.entityId);
-    if (task) {
-      setSelectedTask(task);
+    if (!n.entityId || !TASK_NOTICES.has(n.type) || n.projectId !== activeProject?.id) return;
+    try {
+      setSelectedTask(await api.getTask(n.entityId));
       setIsOpen(false);
+    } catch {
+      /* not a task (e.g. a project-level blocker) or no longer there: nothing to open */
     }
   };
 
@@ -122,6 +128,7 @@ export default function NotificationBell() {
             <div className="fixed inset-0 z-[9000]" onClick={() => setIsOpen(false)} />
             <div
               ref={panelRef}
+              tabIndex={-1}
               role="dialog"
               aria-label="Notifications"
               style={{ top: pos.top, right: pos.right, transformOrigin: 'top right' }}

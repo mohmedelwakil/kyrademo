@@ -254,17 +254,9 @@ export async function listOllamaModels(baseUrl = 'http://localhost:11434') {
  * Intelligent AI Assistant service for Kyra.
  * Supports Ollama (local/docker), Google Gemini (cloud), or intelligent local heuristic fallback.
  */
-export async function generateAiChatResponse({
-  message,
-  context = {},
-  provider = 'ollama',
-  apiKey = '',
-  geminiModel = 'gemini-2.5-flash',
-  ollamaUrl = 'http://localhost:11434',
-  ollamaModel = 'llama3.2'
-}) {
+export async function generateAiChatResponse({ message, context = {}, ...aiConfig }) {
   const { projectName, currentTask, activeUser } = context;
-  const systemInstruction = `You are Kyra AI, an intelligent agile project copilot and tech lead embedded in Kyra (a hybrid of Jira & GitHub designed for startups and university project teams).
+  const system = `You are Kyra AI, an intelligent agile project copilot and tech lead embedded in Kyra (a hybrid of Jira & GitHub designed for startups and university project teams).
 You assist developers, students, and product leads with:
 1. Breaking down features into actionable tasks and subtasks.
 2. Technical implementation advice (React, Node.js, databases, REST APIs, architecture).
@@ -272,107 +264,30 @@ You assist developers, students, and product leads with:
 4. Estimating story points and setting realistic deadlines.
 Be encouraging, concise, technically sound, and format responses with clean markdown and bullet points.`;
 
-  // Redacted: messages and task titles can carry pasted credentials.
-  const promptText = redact(`Project: ${projectName || 'Current Project'}
+  const prompt = `Project: ${projectName || 'Current Project'}
 Current Task: ${currentTask ? currentTask.title + ' (' + currentTask.key + ')' : 'General inquiry'}
 User: ${activeUser?.name || 'Developer'} (${activeUser?.role || 'Team Member'})
-User Message: ${message}`);
+User Message: ${message}`;
 
-  let errorMsg = null;
-
-  // 1. If provider is Gemini, run Gemini first
-  if (provider === 'gemini' || (apiKey?.trim() && provider !== 'ollama')) {
-    const keyToUse = apiKey?.trim() || process.env.GEMINI_API_KEY || '';
-    if (keyToUse) {
-      try {
-        const resolvedModel = await resolveWorkingGeminiModel(keyToUse, geminiModel);
-        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${resolvedModel}:generateContent`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': keyToUse },
-          body: JSON.stringify({
-            contents: [
-              {
-                role: 'user',
-                parts: [{ text: `${systemInstruction}\n\n${promptText}` }]
-              }
-            ]
-          })
-        });
-
-        if (res.ok) {
-          const data = await res.json();
-          const reply = data.candidates?.[0]?.content?.parts?.[0]?.text;
-          if (reply) return reply;
-        } else {
-          const errBody = await res.json().catch(() => ({}));
-          const errMsg = errBody.error?.message || `HTTP ${res.status}`;
-          console.warn(`Gemini API returned error (${resolvedModel}):`, errMsg);
-          errorMsg = `Gemini API Error: ${errMsg}`;
-        }
-      } catch (err) {
-        console.warn('Gemini API request failed:', err.message);
-        errorMsg = `Gemini API Connection Failed: ${err.message}`;
-      }
-    } else {
-      errorMsg = "Gemini API key is missing. Please add it in Settings.";
+  try {
+    return await callModel({ system, prompt, ...aiConfig });
+  } catch (err) {
+    if (!(err instanceof HttpError)) throw err;
+    // An engine the user chose explicitly is reported as offline, not papered over.
+    if (aiConfig.provider === 'gemini' || aiConfig.provider === 'ollama') {
+      const name = aiConfig.provider === 'gemini' ? 'Google Gemini' : 'Ollama';
+      return `⚠️ **${name} Engine Offline**\n\n${(err.details || [err.message]).join('\n')}\n\nPlease check your Settings or switch your active AI engine.`;
     }
+    return generateIntelligentFallback(message, context);
   }
-
-  // 2. If provider is Ollama (or fallback)
-  if (provider === 'ollama' || (provider !== 'gemini' && !apiKey && ollamaUrl)) {
-    try {
-      const cleanUrl = (ollamaUrl || process.env.OLLAMA_BASE_URL || 'http://localhost:11434').replace(/\/+$/, '');
-      const modelToUse = ollamaModel || process.env.OLLAMA_MODEL || 'llama3.2';
-
-      const res = await fetch(`${cleanUrl}/api/chat`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          model: modelToUse,
-          messages: [
-            { role: 'system', content: systemInstruction },
-            { role: 'user', content: promptText }
-          ],
-          stream: false
-        }),
-        signal: AbortSignal.timeout(30000)
-      });
-
-      if (res.ok) {
-        const data = await res.json();
-        const reply = data.message?.content;
-        if (reply) return reply;
-      } else {
-        errorMsg = `Ollama Error: Status ${res.status}`;
-      }
-    } catch (err) {
-      console.warn('Ollama request failed:', err.message);
-      errorMsg = `Ollama Connection Failed: Ensure Ollama is running at ${ollamaUrl}.`;
-    }
-  }
-
-  // If there was an error with the strictly chosen provider, return the error instead of fallback greeting
-  if (errorMsg && (provider === 'gemini' || provider === 'ollama')) {
-    return `⚠️ **${provider === 'gemini' ? 'Google Gemini' : 'Ollama'} Engine Offline**\n\n${errorMsg}\n\nPlease check your Settings or switch your active AI engine.`;
-  }
-
-  // 3. Smart Context-Aware Fallback Engine
-  return generateIntelligentFallback(message, context);
 }
 
 /**
  * Decomposes a feature or user story into structured tasks for the Kanban board.
  */
-export async function breakDownFeatureWithAi({
-  featureDescription,
-  provider = 'ollama',
-  apiKey = '',
-  geminiModel = 'gemini-2.5-flash',
-  ollamaUrl = 'http://localhost:11434',
-  ollamaModel = 'llama3.2'
-}) {
+export async function breakDownFeatureWithAi({ featureDescription, ...aiConfig }) {
   const prompt = `You are Kyra AI. Break down the following software feature into 3 to 5 realistic, granular development tasks.
-Feature: "${redact(featureDescription)}"
+Feature: "${featureDescription}"
 Return ONLY valid JSON matching this exact format:
 {
   "tasks": [
@@ -387,69 +302,12 @@ Return ONLY valid JSON matching this exact format:
   ]
 }`;
 
-  // 1. If provider is Gemini, run Gemini
-  if (provider === 'gemini' || (apiKey?.trim() && provider !== 'ollama')) {
-    const keyToUse = apiKey?.trim() || process.env.GEMINI_API_KEY || '';
-    if (keyToUse) {
-      try {
-        const resolvedModel = await resolveWorkingGeminiModel(keyToUse, geminiModel);
-        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${resolvedModel}:generateContent`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': keyToUse },
-          body: JSON.stringify({
-            contents: [{ role: 'user', parts: [{ text: prompt }] }],
-            generationConfig: { responseMimeType: 'application/json' }
-          })
-        });
-
-        if (res.ok) {
-          const data = await res.json();
-          const jsonText = data.candidates?.[0]?.content?.parts?.[0]?.text;
-          if (jsonText) {
-            const parsed = JSON.parse(jsonText);
-            if (Array.isArray(parsed.tasks)) return parsed.tasks;
-          }
-        } else {
-          const errBody = await res.json().catch(() => ({}));
-          console.warn(`Gemini breakdown failed (${resolvedModel}):`, errBody.error?.message);
-        }
-      } catch (err) {
-        console.warn('Gemini task breakdown failed:', err.message);
-      }
-    }
+  try {
+    const parsed = JSON.parse(await callModel({ prompt, json: true, ...aiConfig }));
+    if (Array.isArray(parsed.tasks)) return parsed.tasks;
+  } catch (err) {
+    console.warn('AI task breakdown failed, using heuristics:', err.message);
   }
-
-  // 2. If provider is Ollama
-  if (provider === 'ollama' || (!apiKey && ollamaUrl)) {
-    try {
-      const cleanUrl = (ollamaUrl || process.env.OLLAMA_BASE_URL || 'http://localhost:11434').replace(/\/+$/, '');
-      const modelToUse = ollamaModel || process.env.OLLAMA_MODEL || 'llama3.2';
-
-      const res = await fetch(`${cleanUrl}/api/chat`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          model: modelToUse,
-          messages: [{ role: 'user', content: prompt }],
-          format: 'json',
-          stream: false
-        }),
-        signal: AbortSignal.timeout(35000)
-      });
-
-      if (res.ok) {
-        const data = await res.json();
-        const jsonText = data.message?.content;
-        if (jsonText) {
-          const parsed = JSON.parse(jsonText);
-          if (Array.isArray(parsed.tasks)) return parsed.tasks;
-        }
-      }
-    } catch (err) {
-      console.warn('Ollama task breakdown failed:', err.message);
-    }
-  }
-
   return generateHeuristicTasks(featureDescription);
 }
 
@@ -585,50 +443,76 @@ function generateHeuristicTasks(featureDescription) {
 }
 
 /**
- * One completion from the configured provider, for features that need a real
- * model or nothing (no canned fallback). The prompt is redacted here.
+ * The one place Kyra talks to an AI provider. Every prompt is redacted here.
  *
+ * Gemini is used when chosen, or when a key is present and Ollama was not
+ * chosen; Ollama when chosen, or when there is no key and Gemini was not chosen.
+ *
+ * @param {{ system?: string, prompt: string, json?: boolean, provider?: string, apiKey?: string,
+ *           geminiModel?: string, ollamaUrl?: string, ollamaModel?: string }} options
+ *   json: ask the provider for a JSON-only reply
  * @returns {Promise<string>} the reply text
- * @throws {HttpError} 503 when no provider answered
+ * @throws {HttpError} 503 when no provider answered; `details` lists why
  */
-export async function callModel({ system, prompt, provider = 'ollama', apiKey = '', geminiModel = 'gemini-2.5-flash', ollamaUrl, ollamaModel }) {
+export async function callModel({ system = '', prompt, json = false, provider = 'ollama', apiKey = '', geminiModel = 'gemini-2.5-flash', ollamaUrl, ollamaModel }) {
   const text = redact(prompt);
+  const failures = [];
+
   if (provider === 'gemini' || (apiKey?.trim() && provider !== 'ollama')) {
     const key = apiKey?.trim() || process.env.GEMINI_API_KEY || '';
-    if (key) {
+    if (!key) {
+      failures.push('Gemini API key is missing. Add it in Settings.');
+    } else {
       try {
         const model = await resolveWorkingGeminiModel(key, geminiModel);
         const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-          body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: `${system}\n\n${text}` }] }] }),
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts: [{ text: system ? `${system}\n\n${text}` : text }] }],
+            ...(json ? { generationConfig: { responseMimeType: 'application/json' } } : {})
+          }),
           signal: AbortSignal.timeout(60000)
         });
-        const reply = res.ok ? (await res.json()).candidates?.[0]?.content?.parts?.[0]?.text : null;
-        if (reply) return reply;
+        if (res.ok) {
+          const reply = (await res.json()).candidates?.[0]?.content?.parts?.[0]?.text;
+          if (reply) return reply;
+          failures.push('Gemini returned an empty reply.');
+        } else {
+          const body = await res.json().catch(() => ({}));
+          failures.push(`Gemini API Error: ${body.error?.message || `HTTP ${res.status}`}`);
+        }
       } catch (err) {
-        console.warn('Gemini call failed:', err.message);
+        failures.push(`Gemini API Connection Failed: ${err.message}`);
       }
     }
   }
-  if (provider === 'ollama' || (!apiKey && ollamaUrl)) {
+
+  if (provider === 'ollama' || (provider !== 'gemini' && !apiKey && ollamaUrl)) {
+    const base = (ollamaUrl || process.env.OLLAMA_BASE_URL || 'http://localhost:11434').replace(/\/+$/, '');
     try {
-      const base = (ollamaUrl || process.env.OLLAMA_BASE_URL || 'http://localhost:11434').replace(/\/+$/, '');
       const res = await fetch(`${base}/api/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           model: ollamaModel || process.env.OLLAMA_MODEL || 'llama3.2',
-          messages: [{ role: 'system', content: system }, { role: 'user', content: text }],
+          messages: [...(system ? [{ role: 'system', content: system }] : []), { role: 'user', content: text }],
+          ...(json ? { format: 'json' } : {}),
           stream: false
         }),
         signal: AbortSignal.timeout(60000)
       });
-      const reply = res.ok ? (await res.json()).message?.content : null;
-      if (reply) return reply;
+      if (res.ok) {
+        const reply = (await res.json()).message?.content;
+        if (reply) return reply;
+        failures.push('Ollama returned an empty reply.');
+      } else {
+        failures.push(`Ollama Error: Status ${res.status}`);
+      }
     } catch (err) {
-      console.warn('Ollama call failed:', err.message);
+      failures.push(`Ollama Connection Failed: Ensure Ollama is running at ${base}.`);
     }
   }
-  throw new HttpError(503, 'No AI engine answered. Check the AI provider in Settings.');
+
+  throw new HttpError(503, 'No AI engine answered. Check the AI provider in Settings.', failures.length ? failures : undefined);
 }

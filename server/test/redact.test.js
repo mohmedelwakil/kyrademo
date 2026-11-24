@@ -56,3 +56,38 @@ test('prompts leave the server redacted', async () => {
     assert.ok(body.includes('[REDACTED:stripe-key]'));
   }
 });
+
+test('one provider path: offline notice, JSON breakdown, and fallbacks', async () => {
+  const { generateAiChatResponse, breakDownFeatureWithAi } = await import('../src/services/aiService.js');
+  const realFetch = globalThis.fetch;
+  const savedKey = process.env.GEMINI_API_KEY;
+  delete process.env.GEMINI_API_KEY;
+  const sent = [];
+  try {
+    // Gemini chosen without a key: the user is told why, not given a canned answer.
+    const offline = await generateAiChatResponse({ message: 'hi', provider: 'gemini' });
+    assert.match(offline, /Google Gemini Engine Offline/);
+    assert.match(offline, /API key is missing/);
+
+    // Breakdown asks Ollama for JSON and returns its tasks.
+    const tasks = [{ title: 'T', description: 'd', priority: 'LOW', type: 'TASK', storyPoints: 1, subtasks: [] }];
+    globalThis.fetch = async (url, init) => {
+      sent.push(JSON.parse(init.body));
+      return new Response(JSON.stringify({ message: { content: JSON.stringify({ tasks }) } }), { status: 200 });
+    };
+    const cfg = { provider: 'ollama', ollamaUrl: 'http://127.0.0.1:9', ollamaModel: 'm' };
+    assert.deepEqual(await breakDownFeatureWithAi({ featureDescription: 'login', ...cfg }), tasks);
+    assert.equal(sent[0].format, 'json');
+
+    // Engine down: breakdown falls back to heuristics, an explicit Ollama chat reports offline.
+    globalThis.fetch = async () => {
+      throw new Error('ECONNREFUSED');
+    };
+    const fallback = await breakDownFeatureWithAi({ featureDescription: 'login page', ...cfg });
+    assert.ok(Array.isArray(fallback) && fallback.length > 0);
+    assert.match(await generateAiChatResponse({ message: 'hi', ...cfg }), /Ollama Engine Offline/);
+  } finally {
+    globalThis.fetch = realFetch;
+    if (savedKey !== undefined) process.env.GEMINI_API_KEY = savedKey;
+  }
+});

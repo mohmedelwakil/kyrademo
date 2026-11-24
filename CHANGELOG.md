@@ -2,6 +2,12 @@
 
 The production refactor, one commit per phase. Each commit is a rollback point.
 
+## Follow-up — Review cleanup
+
+- **One AI provider path:** Copilot chat, task breakdown and merge proposals all go through `callModel()` in `server/src/services/aiService.js`. It is the only place prompts are redacted and sent to Gemini or Ollama. The file went from 634 to 518 lines. Behaviour is unchanged: an engine you chose explicitly still reports why it is offline, and breakdown still falls back to heuristics. Choosing Gemini without a key no longer quietly tries Ollama for breakdowns. All calls now time out after 60s.
+- **Notification bell:** no longer re-renders on board changes. It looks up the task on click instead of reading the board. An empty panel now takes keyboard focus, so screen readers announce it.
+- 100 server tests pass.
+
 ## Phase 8 — Verification gate
 
 - **Lint:** ESLint 9 for both packages (`npm run lint` in `client/` and `server/`). The client config catches undefined or unused JSX components and broken hook order. Fixed the errors it found: unused imports and variables, an empty `catch`. The invite email template was built and discarded, so it is now returned with the simulated send.
