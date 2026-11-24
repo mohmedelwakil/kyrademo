@@ -21,11 +21,6 @@ import {
 import {
   LayoutGroup,
   AnimatePresence,
-  useMotionValue,
-  useVelocity,
-  useTransform,
-  useSpring,
-  useReducedMotion,
 } from 'framer-motion';
 import {
   Plus,
@@ -36,11 +31,10 @@ import {
   X,
 } from 'lucide-react';
 import KanbanColumn from './KanbanColumn';
-import DragOverlayCard from './DragOverlayCard';
+import DragOverlayCard, { DRAG_LIFT } from './DragOverlayCard';
 import ProjectFilesTree from './ProjectFilesTree';
 import TaskFileConnectionsOverlay from './TaskFileConnectionsOverlay';
 import { useBoard, useWorkspace, useProjectActions } from '../../context/ProjectContext';
-import { useTheme } from '../../context/ThemeContext';
 import { api } from '../../api';
 
 const COLUMNS = [
@@ -68,39 +62,18 @@ const COLUMNS = [
 
 const COLUMN_IDS = new Set(COLUMNS.map((c) => c.id));
 
-const WATER_DROP_ANIMATION = {
-  duration: 420,
-  easing: 'cubic-bezier(0.22, 1.32, 0.36, 1)',
+// Drop: the held card glides into its slot and sheds its lift on the way.
+// One ease-out move, no squash or bounce; the overlay's scale is undone so the
+// card lands at exactly the size of the one it hands over to.
+const DROP_ANIMATION = {
+  duration: 220,
+  easing: 'cubic-bezier(0.23, 1, 0.32, 1)',
   keyframes: ({ transform }) => [
-    {
-      transform: `translate3d(${transform.initial.x}px, ${transform.initial.y}px, 0) scaleX(1) scaleY(1)`,
-      opacity: 1,
-    },
-    {
-      transform: `translate3d(${transform.final.x}px, ${transform.final.y + 3}px, 0) scaleX(1.015) scaleY(0.905)`,
-      opacity: 1,
-      offset: 0.62,
-    },
-    {
-      transform: `translate3d(${transform.final.x}px, ${transform.final.y - 2}px, 0) scaleX(0.935) scaleY(0.972)`,
-      opacity: 1,
-      offset: 0.84,
-    },
-    {
-      transform: `translate3d(${transform.final.x}px, ${transform.final.y}px, 0) scaleX(0.948) scaleY(0.948)`,
-      opacity: 1,
-    },
+    { transform: `translate3d(${transform.initial.x}px, ${transform.initial.y}px, 0) scale(1)` },
+    { transform: `translate3d(${transform.final.x}px, ${transform.final.y}px, 0) scale(${1 / DRAG_LIFT})` }
   ],
-  sideEffects: defaultDropAnimationSideEffects({
-    styles: {
-      active: {
-        opacity: '0',
-      },
-    },
-  }),
+  sideEffects: defaultDropAnimationSideEffects({ styles: { active: { opacity: '0' } } })
 };
-
-const TILT_SPRING_CONFIG = { stiffness: 280, damping: 22, mass: 0.55 };
 
 export default function KanbanBoard() {
   const { tasks, repoFiles, taskFileLinks, filters, blockers } = useBoard();
@@ -122,16 +95,12 @@ export default function KanbanBoard() {
     setIsAiGeneratorOpen,
     refreshProjectData
   } = useProjectActions();
-  const { isDark } = useTheme();
   const { can, canProgressTask } = useProjectPermissions();
   const canCreateTask = can('task:create');
   const canLinkFiles = can('task:link-files');
 
   const [activeTaskId, setActiveTaskId] = useState(null);
   const [overColumnId, setOverColumnId] = useState(null);
-  const [splashEffect, setSplashEffect] = useState(null);
-  const [impactEffect, setImpactEffect] = useState(null);
-  const [settleEffect, setSettleEffect] = useState(null);
 
   // Task-to-file coupling. Pointer position and hover live in the overlay, so
   // only the rare transitions (drag start/end, snap target) re-render the board.
@@ -149,21 +118,7 @@ export default function KanbanBoard() {
   const boardWorkspaceRef = useRef(null);
   const dragStartStatusRef = useRef(null);
   const dragStartSnapshotRef = useRef(null);
-  const startPointerRef = useRef({ x: 0, y: 0 });
   const swapLockRef = useRef({ pair: '', time: 0 });
-  const timersRef = useRef([]);
-
-  // Continuous pointer tracking for velocity-reactive 3D glass card physics
-  const pointerX = useMotionValue(0);
-  const pointerY = useMotionValue(0);
-  const velocityX = useVelocity(pointerX);
-  const velocityY = useVelocity(pointerY);
-
-  // Reduced motion: the card still lifts, but does not sway with the pointer.
-  const tilt = useReducedMotion() ? 0 : 1;
-  const rotateY = useSpring(useTransform(velocityX, [-1600, 0, 1600], [-14 * tilt, 0, 14 * tilt]), TILT_SPRING_CONFIG);
-  const rotateZ = useSpring(useTransform(velocityX, [-1600, 0, 1600], [-4.5 * tilt, 0, 4.5 * tilt]), TILT_SPRING_CONFIG);
-  const rotateX = useSpring(useTransform(velocityY, [-1600, 0, 1600], [10 * tilt, 0, -10 * tilt]), TILT_SPRING_CONFIG);
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -177,13 +132,6 @@ export default function KanbanBoard() {
   // Stable entry points into the overlay; calling them never re-renders the board.
   const hoverTask = useCallback((taskId) => overlayRef.current?.setHoveredTask(taskId), []);
   const remeasureWires = useCallback(() => overlayRef.current?.remeasure(), []);
-
-  const clearScheduledTimers = useCallback(() => {
-    timersRef.current.forEach((id) => clearTimeout(id));
-    timersRef.current = [];
-  }, []);
-
-  useEffect(() => clearScheduledTimers, [clearScheduledTimers]);
 
   // Escape exits Connection Mode cleanly
   useEffect(() => {
@@ -208,14 +156,8 @@ export default function KanbanBoard() {
     [connectTaskToFile]
   );
 
-  const scheduleTimeout = useCallback((fn, ms) => {
-    const id = setTimeout(fn, ms);
-    timersRef.current.push(id);
-    return id;
-  }, []);
-
   const triggerCelebration = () => {
-    const enabled = localStorage.getItem('kyra_confetti') !== 'false';
+    const enabled = localStorage.getItem('kyra_confetti') === 'true';
     if (enabled) {
       confetti({
         disableForReducedMotion: true,
@@ -227,28 +169,6 @@ export default function KanbanBoard() {
     }
   };
 
-  const triggerWaterDropEffects = useCallback((taskId, columnId, isQuickMove = false) => {
-    clearScheduledTimers();
-    const token = Date.now();
-    const impactDelay = isQuickMove ? 40 : 210;
-    const settleDelay = isQuickMove ? 90 : 435;
-
-    scheduleTimeout(() => {
-      setSplashEffect({ columnId, key: token });
-      setImpactEffect({ taskId, key: token });
-    }, impactDelay);
-
-    scheduleTimeout(() => {
-      setSettleEffect({ taskId, key: token });
-    }, settleDelay);
-
-    scheduleTimeout(() => {
-      setSplashEffect(null);
-      setImpactEffect(null);
-      setSettleEffect(null);
-    }, settleDelay + 900);
-  }, [clearScheduledTimers, scheduleTimeout]);
-
   // Stable (reads tasks through a ref) so memoised cards keep their props.
   const handleStatusChange = useCallback(async (taskId, newStatus) => {
     const target = tasksRef.current.find((t) => t.id === taskId);
@@ -258,7 +178,6 @@ export default function KanbanBoard() {
         prev.map((t) => (t.id === taskId ? { ...t, status: newStatus } : t))
       );
 
-      triggerWaterDropEffects(taskId, newStatus, true);
 
       if (newStatus === 'DONE') {
         triggerCelebration();
@@ -269,7 +188,7 @@ export default function KanbanBoard() {
       console.error('Failed to change task status:', err);
       refreshProjectData();
     }
-  }, [canProgressTask, setTasks, triggerWaterDropEffects, refreshProjectData]);
+  }, [canProgressTask, setTasks, refreshProjectData]);
 
   // Clicking a card enters connection mode only where the user may link files
   // (admins: any task; developers: their own). Otherwise it opens the details,
@@ -348,7 +267,7 @@ export default function KanbanBoard() {
   );
 
   const handleDragStart = (event) => {
-    const { active, activatorEvent } = event;
+    const { active } = event;
     const task = tasks.find((t) => t.id === active.id);
     if (!task) return;
 
@@ -356,20 +275,8 @@ export default function KanbanBoard() {
     dragStartStatusRef.current = COLUMN_IDS.has(task.status) ? task.status : 'TODO';
     swapLockRef.current = { pair: '', time: 0 };
 
-    const clientX = activatorEvent?.clientX ?? activatorEvent?.touches?.[0]?.clientX ?? 0;
-    const clientY = activatorEvent?.clientY ?? activatorEvent?.touches?.[0]?.clientY ?? 0;
-    startPointerRef.current = { x: clientX, y: clientY };
-    pointerX.jump(clientX);
-    pointerY.jump(clientY);
-
     setActiveTaskId(active.id);
     setOverColumnId(dragStartStatusRef.current);
-  };
-
-  const handleDragMove = (event) => {
-    const { delta } = event;
-    pointerX.set(startPointerRef.current.x + delta.x);
-    pointerY.set(startPointerRef.current.y + delta.y);
   };
 
   const handleDragOver = (event) => {
@@ -454,7 +361,6 @@ export default function KanbanBoard() {
       prev.map((t) => (t.id === active.id && t.status !== resolvedColumn ? { ...t, status: resolvedColumn } : t))
     );
 
-    triggerWaterDropEffects(active.id, resolvedColumn, false);
 
     if (initialStatus && initialStatus !== resolvedColumn) {
       if (resolvedColumn === 'DONE') {
@@ -671,13 +577,13 @@ export default function KanbanBoard() {
           collisionDetection={kanbanCollisionDetection}
           measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
           onDragStart={handleDragStart}
-          onDragMove={handleDragMove}
           onDragOver={handleDragOver}
           onDragEnd={handleDragEnd}
           onDragCancel={handleDragCancel}
         >
           <LayoutGroup id="kyra-kanban-board">
-            <div className="grid flex-1 grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3.5 overflow-y-auto pb-2">
+            {/* Columns keep a readable minimum width; the board scrolls sideways rather than crushing cards. */}
+            <div className="grid flex-1 grid-cols-1 md:grid-cols-2 xl:grid-cols-[repeat(4,minmax(14rem,1fr))] gap-3.5 overflow-y-auto xl:overflow-x-auto pb-2">
               {COLUMNS.map((col) => {
                 const columnTasks = tasksByColumn[col.id] || [];
                 const totalPoints = columnTasks.reduce((sum, t) => sum + (t.storyPoints || 0), 0);
@@ -689,13 +595,9 @@ export default function KanbanBoard() {
                     tasks={columnTasks}
                     totalPoints={totalPoints}
                     isDragOver={overColumnId === col.id && activeTaskId !== null}
-                    splashKey={splashEffect?.columnId === col.id ? splashEffect.key : 0}
-                    impactEffect={impactEffect}
-                    settleEffect={settleEffect}
                     connectingTaskId={connectingTaskId}
                     taskFileLinks={taskFileLinks}
                     openBlockers={openBlockers}
-                    isWireDragging={Boolean(wireDrag)}
                     onToggleConnectionMode={handleToggleConnectionMode}
                     onStartWireDrag={handleStartWireDrag}
                     onHoverTask={hoverTask}
@@ -707,14 +609,8 @@ export default function KanbanBoard() {
             </div>
           </LayoutGroup>
 
-          <DragOverlay dropAnimation={WATER_DROP_ANIMATION} zIndex={9999}>
-            <DragOverlayCard
-              task={activeTask}
-              rotateX={rotateX}
-              rotateY={rotateY}
-              rotateZ={rotateZ}
-              isDark={isDark}
-            />
+          <DragOverlay dropAnimation={DROP_ANIMATION} zIndex={9999}>
+            <DragOverlayCard task={activeTask} />
           </DragOverlay>
         </DndContext>
 

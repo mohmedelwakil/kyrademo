@@ -1,4 +1,5 @@
 import React, { useState, useRef } from 'react';
+import { KyraMark, KyraWordmark } from '../common/KyraLogo';
 import {
   Sparkles,
   ArrowRight,
@@ -24,22 +25,6 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import ThemeSwitcher from '../common/ThemeSwitcher';
 
-function KyraMark({ size = 32 }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 40 40" fill="none" aria-hidden="true">
-      <defs>
-        <linearGradient id="kyraHeroGrad" x1="0" y1="0" x2="40" y2="40" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#2E78D2" />
-          <stop offset="100%" stopColor="#1C4C8E" />
-        </linearGradient>
-      </defs>
-      <rect width="40" height="40" rx="10" fill="url(#kyraHeroGrad)" />
-      <line x1="11" y1="10" x2="11" y2="30" stroke="white" strokeWidth="3.5" strokeLinecap="round" />
-      <line x1="11" y1="20" x2="29" y2="10" stroke="white" strokeWidth="3.5" strokeLinecap="round" />
-      <line x1="11" y1="20" x2="29" y2="30" stroke="white" strokeWidth="3.5" strokeLinecap="round" />
-    </svg>
-  );
-}
 
 function Gyroscope3D() {
   return (
@@ -87,7 +72,7 @@ export default function LandingPage() {
           <div className="flex items-center gap-2.5 cursor-pointer" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>
             <KyraMark size={28} />
             <div className="flex items-center gap-2">
-              <span className="font-display font-extrabold text-lg tracking-tight text-slate-900 dark:text-zinc-100">kyraAI</span>
+              <KyraWordmark className="text-lg" />
               <span className="glass-badge hidden sm:inline-block text-[10px] font-mono px-2 py-0.5 rounded-full font-semibold">
                 Workspace 2.0
               </span>

@@ -1,4 +1,5 @@
 import React, { useMemo, useState, useEffect } from 'react';
+import { SPRING } from '../../lib/motion';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Folder,
@@ -261,7 +262,7 @@ export default function ProjectFilesTree({
       initial={{ opacity: 0, x: 18 }}
       animate={{ opacity: 1, x: 0 }}
       exit={{ opacity: 0, x: 18 }}
-      transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+      transition={SPRING}
       className={`glass-column relative z-20 flex w-72 xl:w-80 shrink-0 flex-col rounded-2xl overflow-hidden transition-all duration-200 ${
         connectingTaskId
           ? 'ring-1 ring-cyan-400/45 shadow-[0_0_26px_rgba(34,211,238,0.14)]'
@@ -332,7 +333,7 @@ export default function ProjectFilesTree({
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 10 }}
-            transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+            transition={SPRING}
             className="pointer-events-none absolute inset-x-3 bottom-3 z-10"
             role="status"
           >

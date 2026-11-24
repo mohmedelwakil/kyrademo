@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { KyraMark, KyraWordmark } from '../common/KyraLogo';
 import ModalPresence from '../common/ModalPresence';
 import {
   X,
@@ -12,22 +13,6 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
-function KyraMark() {
-  return (
-    <svg width="32" height="32" viewBox="0 0 40 40" fill="none" aria-hidden="true">
-      <defs>
-        <linearGradient id="kyraLoginGrad" x1="0" y1="0" x2="40" y2="40" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#2E78D2" />
-          <stop offset="100%" stopColor="#1C4C8E" />
-        </linearGradient>
-      </defs>
-      <rect width="40" height="40" rx="10" fill="url(#kyraLoginGrad)" />
-      <line x1="11" y1="10" x2="11" y2="30" stroke="white" strokeWidth="3.5" strokeLinecap="round" />
-      <line x1="11" y1="20" x2="29" y2="10" stroke="white" strokeWidth="3.5" strokeLinecap="round" />
-      <line x1="11" y1="20" x2="29" y2="30" stroke="white" strokeWidth="3.5" strokeLinecap="round" />
-    </svg>
-  );
-}
 
 function AuthInput({ label, type = 'text', icon: Icon, placeholder, value, onChange, required = false, suffix }) {
   return (
@@ -109,9 +94,9 @@ export default function LoginModal() {
 
           <div className="px-7 pt-7 pb-5">
             <div className="flex items-center gap-2.5 mb-5">
-              <KyraMark />
+              <KyraMark size={32} />
               <div>
-                <p className="font-display font-bold text-base text-slate-900 dark:text-zinc-100">kyraAI</p>
+                <p className="text-base"><KyraWordmark /></p>
                 <p className="text-[11px] text-slate-600 dark:text-zinc-400">Project Intelligence Platform</p>
               </div>
             </div>

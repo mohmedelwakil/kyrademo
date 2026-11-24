@@ -1,5 +1,6 @@
 import React from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
+import { ENTER } from '../../lib/motion';
 
 /**
  * Gives a modal an exit animation without restructuring it.
@@ -18,7 +19,7 @@ export default function ModalPresence({ open, children }) {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+          transition={ENTER}
           className="pointer-events-none fixed inset-0 z-[10000] [&>*]:pointer-events-auto"
         >
           {children}

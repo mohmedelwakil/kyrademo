@@ -47,7 +47,7 @@ export default function SettingsView() {
   const [geminiStatus, setGeminiStatus] = useState({ state: 'idle', message: '' });
 
   const [confettiEnabled, setConfettiEnabled] = useState(() => {
-    return localStorage.getItem('kyra_confetti') !== 'false';
+    return localStorage.getItem('kyra_confetti') === 'true';
   });
 
   const [projectTitle, setProjectTitle] = useState(activeProject?.title || '');

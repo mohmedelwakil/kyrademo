@@ -13,6 +13,13 @@ html.theme-icy {
   --font-sans: 'Inter', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', monospace;
 
+  /* Motion: one curve, three durations (see src/lib/motion.js) */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --dur-fast: 150ms;
+  --dur-base: 220ms;
+  --dur-slow: 320ms;
+
   /* Canvas & Typography */
   --ice-bg: #d6e3f0;
   --ice-text: #0f172a;
@@ -172,7 +179,7 @@ html, body {
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  transition: background-color 320ms cubic-bezier(0.22, 1, 0.36, 1), color 220ms ease;
+  transition: background-color 320ms var(--ease-out), color 220ms ease;
 }
 
 h1, h2, h3, .font-display {
@@ -204,7 +211,7 @@ html.theme-dark select option {
 
 /* ─── Global Fluid Motion Curve ──────────────────────────────────────────── */
 .fluid-transition {
-  transition: all 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: background-color var(--dur-base) var(--ease-out), border-color var(--dur-base) var(--ease-out), box-shadow var(--dur-base) var(--ease-out), color var(--dur-base) var(--ease-out), opacity var(--dur-base) var(--ease-out), transform var(--dur-base) var(--ease-out);
 }
 
 /* ─── First-Class Frosted Glassmorphism Layer System ─────────────────────── */
@@ -214,7 +221,7 @@ html.theme-dark select option {
   -webkit-backdrop-filter: blur(24px) saturate(140%);
   border: 1px solid var(--glass-border);
   box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-inset);
-  transition: background 280ms cubic-bezier(0.22, 1, 0.36, 1), border-color 280ms ease, box-shadow 280ms ease;
+  transition: background 280ms var(--ease-out), border-color 280ms ease, box-shadow 280ms ease;
 }
 
 .glass-panel {
@@ -223,7 +230,7 @@ html.theme-dark select option {
   -webkit-backdrop-filter: blur(24px) saturate(140%);
   border: 1px solid var(--glass-border);
   box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-inset);
-  transition: background 280ms cubic-bezier(0.22, 1, 0.36, 1), border-color 280ms ease, box-shadow 280ms ease;
+  transition: background 280ms var(--ease-out), border-color 280ms ease, box-shadow 280ms ease;
 }
 
 .glass-column {
@@ -232,7 +239,7 @@ html.theme-dark select option {
   -webkit-backdrop-filter: blur(20px) saturate(140%);
   border: 1px solid var(--glass-border);
   box-shadow: var(--glass-card-shadow), inset 0 1px 0 var(--glass-inset);
-  transition: all 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: background-color var(--dur-base) var(--ease-out), border-color var(--dur-base) var(--ease-out), box-shadow var(--dur-base) var(--ease-out);
 }
 
 .glass-column-header {
@@ -246,10 +253,11 @@ html.theme-dark select option {
   -webkit-backdrop-filter: blur(16px) saturate(140%);
   border: 1px solid var(--glass-border-strong);
   box-shadow: var(--glass-card-shadow), inset 0 1px 0 var(--glass-inset);
-  transition: background 240ms cubic-bezier(0.22, 1, 0.36, 1),
-              border-color 240ms cubic-bezier(0.22, 1, 0.36, 1),
-              box-shadow 260ms cubic-bezier(0.22, 1, 0.36, 1),
-              transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: background-color var(--dur-base) var(--ease-out), border-color var(--dur-base) var(--ease-out), box-shadow var(--dur-base) var(--ease-out), transform var(--dur-base) var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .glass-card-surface:hover { transform: translateY(-1px); }
 }
 
 .glass-card-surface:hover {
@@ -282,13 +290,15 @@ html.theme-dark select option {
   border: 1px solid var(--glass-border-strong);
   color: var(--ice-text);
   box-shadow: var(--glass-card-shadow), inset 0 1px 0 var(--glass-inset);
-  transition: all 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: background-color var(--dur-base) var(--ease-out), border-color var(--dur-base) var(--ease-out), box-shadow var(--dur-base) var(--ease-out), color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
 }
 
 .glass-control:hover {
   background: var(--glass-control-hover);
   border-color: var(--glass-card-hover-border);
-  transform: translateY(-1px);
+}
+@media (hover: hover) and (pointer: fine) {
+  .glass-control:hover { transform: translateY(-1px); }
 }
 
 .glass-control:active {
@@ -301,7 +311,7 @@ html.theme-dark select option {
   border: 1px solid var(--active-border);
   color: var(--active-text);
   box-shadow: var(--active-shadow);
-  transition: all 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: background-color var(--dur-base) var(--ease-out), border-color var(--dur-base) var(--ease-out), box-shadow var(--dur-base) var(--ease-out), color var(--dur-base) var(--ease-out);
 }
 
 .glass-hover:hover {
@@ -349,7 +359,8 @@ html.theme-dark select option {
 }
 
 .app-input {
-  @apply w-full rounded-xl px-3.5 py-2.5 text-sm transition-all duration-200;
+  @apply w-full rounded-xl px-3.5 py-2.5 text-sm;
+  transition: background-color var(--dur-base) var(--ease-out), border-color var(--dur-base) var(--ease-out), box-shadow var(--dur-base) var(--ease-out);
   background: var(--glass-input-bg);
   color: var(--ice-text);
   backdrop-filter: blur(16px) saturate(140%);
@@ -376,13 +387,15 @@ html.theme-dark select option {
   backdrop-filter: blur(16px) saturate(140%);
   border: 1px solid var(--btn-primary-border);
   box-shadow: var(--btn-primary-shadow);
-  transition: all 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: background-color var(--dur-base) var(--ease-out), border-color var(--dur-base) var(--ease-out), box-shadow var(--dur-base) var(--ease-out), transform var(--dur-fast) var(--ease-out);
 }
 
 .app-btn-primary:hover {
   background: var(--btn-primary-hover);
-  transform: translateY(-1px);
   box-shadow: 0 8px 22px rgba(20, 48, 86, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+@media (hover: hover) and (pointer: fine) {
+  .app-btn-primary:hover { transform: translateY(-1px); }
 }
 
 .app-btn-primary:active {
@@ -396,13 +409,15 @@ html.theme-dark select option {
   backdrop-filter: blur(16px) saturate(140%);
   border: 1px solid var(--glass-border-strong);
   box-shadow: var(--glass-card-shadow), inset 0 1px 0 var(--glass-inset);
-  transition: all 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: background-color var(--dur-base) var(--ease-out), border-color var(--dur-base) var(--ease-out), box-shadow var(--dur-base) var(--ease-out), transform var(--dur-fast) var(--ease-out);
 }
 
 .app-btn-secondary:hover {
   background: var(--glass-control-hover);
   border-color: var(--glass-card-hover-border);
-  transform: translateY(-1px);
+}
+@media (hover: hover) and (pointer: fine) {
+  .app-btn-secondary:hover { transform: translateY(-1px); }
 }
 
 .app-btn-secondary:active {
@@ -411,50 +426,37 @@ html.theme-dark select option {
 
 /* ─── Kanban 3D Drag & Drop Elevation Effects ────────────────────────────── */
 .kanban-card-overlay {
-  backdrop-filter: blur(24px) saturate(140%);
-  -webkit-backdrop-filter: blur(24px) saturate(140%);
-  border-color: rgba(255, 255, 255, 0.88) !important;
   box-shadow:
-    0 28px 56px -10px rgba(15, 42, 82, 0.28),
-    0 0 28px rgba(46, 120, 210, 0.22),
-    inset 0 1px 0 rgba(255, 255, 255, 0.95) !important;
+    0 18px 40px -12px rgba(15, 42, 82, 0.28),
+    0 4px 12px rgba(15, 42, 82, 0.08),
+    inset 0 1px 0 var(--glass-inset) !important;
 }
 
 html.theme-dark .kanban-card-overlay {
-  border-color: rgba(103, 232, 249, 0.34) !important;
   box-shadow:
-    0 30px 64px -8px rgba(0, 0, 0, 0.78),
-    0 0 32px rgba(34, 211, 238, 0.18),
-    inset 0 1px 0 rgba(207, 250, 254, 0.16) !important;
+    0 20px 44px -10px rgba(0, 0, 0, 0.7),
+    0 0 0 1px rgba(103, 232, 249, 0.22),
+    inset 0 1px 0 rgba(207, 250, 254, 0.12) !important;
 }
 
 .kanban-slot-placeholder {
-  background: rgba(186, 219, 252, 0.24);
-  border: 1.5px dashed rgba(46, 120, 210, 0.48);
-  box-shadow: inset 0 0 22px rgba(59, 130, 246, 0.1);
+  background: rgba(186, 219, 252, 0.18);
+  border: 1.5px dashed rgba(46, 120, 210, 0.38);
 }
 
 html.theme-dark .kanban-slot-placeholder {
-  background: rgba(34, 211, 238, 0.07);
-  border: 1.5px dashed rgba(103, 232, 249, 0.38);
-  box-shadow: inset 0 0 24px rgba(56, 189, 248, 0.08);
+  background: rgba(34, 211, 238, 0.05);
+  border: 1.5px dashed rgba(103, 232, 249, 0.32);
 }
 
 .kanban-column-drop-active {
-  transform: scale(1.01);
-  border-color: rgba(59, 130, 246, 0.65) !important;
-  background: rgba(186, 219, 252, 0.32) !important;
-  box-shadow:
-    0 18px 40px rgba(30, 64, 175, 0.13),
-    inset 0 0 0 1.5px rgba(59, 130, 246, 0.32) !important;
+  border-color: rgba(59, 130, 246, 0.5) !important;
+  background: rgba(186, 219, 252, 0.22) !important;
 }
 
 html.theme-dark .kanban-column-drop-active {
-  background: rgba(34, 211, 238, 0.08) !important;
-  box-shadow:
-    0 18px 40px rgba(0, 0, 0, 0.55),
-    0 0 32px rgba(34, 211, 238, 0.16),
-    inset 0 0 0 1.5px rgba(103, 232, 249, 0.40) !important;
+  border-color: rgba(103, 232, 249, 0.34) !important;
+  background: rgba(34, 211, 238, 0.06) !important;
 }
 
 /* ─── 3D & Perspective ───────────────────────────────────────────────────── */
@@ -484,29 +486,8 @@ html.theme-dark .kanban-column-drop-active {
   50% { transform: translateY(10px) rotate(-1deg); }
 }
 
-@keyframes springPop {
-  0%   { opacity: 0; transform: scale(0.84) translateY(-10px); }
-  65%  { opacity: 1; transform: scale(1.03) translateY(2px); }
-  100% { opacity: 1; transform: scale(1) translateY(0); }
-}
-
-@keyframes springModal {
-  0%   { opacity: 0; transform: scale(0.92) translateY(14px); }
-  70%  { opacity: 1; transform: scale(1.015) translateY(-2px); }
-  100% { opacity: 1; transform: scale(1) translateY(0); }
-}
-
-@keyframes cardSnap {
-  0%   { opacity: 0.85; transform: scale(1.06) translateY(-6px); }
-  60%  { opacity: 1; transform: scale(0.985) translateY(2px); }
-  100% { opacity: 1; transform: scale(1) translateY(0); }
-}
-
 .animate-float-alt { animation: floatYAlt 7s ease-in-out infinite; }
 .animate-float-slow-alt { animation: floatYSlow 9s ease-in-out infinite; }
-.animate-spring-pop { animation: springPop 0.38s cubic-bezier(0.34, 1.56, 0.64, 1) forwards; }
-.animate-spring-modal { animation: springModal 0.4s cubic-bezier(0.22, 1.25, 0.36, 1) forwards; }
-.animate-card-snap { animation: cardSnap 0.42s cubic-bezier(0.34, 1.56, 0.64, 1) forwards; }
 
 /* RBAC: admin-only control shown disabled for non-admins (see features/auth/Can.jsx) */
 .kyra-locked { display: inline-flex; cursor: not-allowed; }
@@ -563,7 +544,7 @@ html.theme-dark .kanban-column-drop-active {
   pointer-events: none;
   background: linear-gradient(115deg, transparent 35%, var(--glare-color) 50%, transparent 65%);
   transform: translateX(-120%);
-  transition: transform 700ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 700ms var(--ease-out);
 }
 .glass-sheen:hover::before { transform: translateX(120%); }
 

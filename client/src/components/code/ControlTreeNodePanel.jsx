@@ -1,4 +1,5 @@
 import React from 'react';
+import { SPRING } from '../../lib/motion';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   X,
@@ -72,7 +73,7 @@ export default function ControlTreeNodePanel({
           initial={{ opacity: 0, x: 28, scale: 0.98 }}
           animate={{ opacity: 1, x: 0, scale: 1 }}
           exit={{ opacity: 0, x: 28, scale: 0.98 }}
-          transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+          transition={SPRING}
           className="glass-modal relative z-30 flex w-full lg:w-96 shrink-0 flex-col rounded-2xl overflow-hidden border border-cyan-300/60 dark:border-cyan-400/35 shadow-[0_18px_46px_rgba(34,211,238,0.16)]"
         >
           {/* Header */}

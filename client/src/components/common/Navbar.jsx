@@ -1,4 +1,5 @@
 import React, { lazy, Suspense, useState, useRef } from 'react';
+import { KyraMark, KyraWordmark } from './KyraLogo';
 import { createPortal } from 'react-dom';
 import {
   Sparkles,
@@ -31,22 +32,6 @@ const ProjectMembersModal = lazy(() => import('../project/ProjectMembersModal'))
    kyraAI Navbar — 3-Theme Frosted Glass Top App Shell Navigation
    ───────────────────────────────────────────────────────────────────────────── */
 
-function KyraMark({ size = 28 }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 40 40" fill="none" aria-hidden="true">
-      <defs>
-        <linearGradient id="kyraIceGrad" x1="0" y1="0" x2="40" y2="40" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#2E78D2" />
-          <stop offset="100%" stopColor="#1C4C8E" />
-        </linearGradient>
-      </defs>
-      <rect width="40" height="40" rx="10" fill="url(#kyraIceGrad)" />
-      <line x1="11" y1="10" x2="11" y2="30" stroke="white" strokeWidth="3.5" strokeLinecap="round" />
-      <line x1="11" y1="20" x2="29" y2="10" stroke="white" strokeWidth="3.5" strokeLinecap="round" />
-      <line x1="11" y1="20" x2="29" y2="30" stroke="white" strokeWidth="3.5" strokeLinecap="round" />
-    </svg>
-  );
-}
 
 export default function Navbar({ onToggleMobileMenu, isMobileMenuOpen, onOpenNewProjectModal }) {
   const { projects, activeProject, projectMembers } = useWorkspace();
@@ -104,9 +89,7 @@ export default function Navbar({ onToggleMobileMenu, isMobileMenuOpen, onOpenNew
               aria-label="Go to Kanban board"
             >
               <KyraMark size={28} />
-              <span className="font-display font-bold text-lg text-slate-900 dark:text-zinc-100 tracking-tight hidden sm:block">
-                kyraAI
-              </span>
+              <KyraWordmark className="hidden text-lg sm:block" />
             </button>
 
             <div className="h-5 w-px bg-white/60 dark:bg-white/10 hidden sm:block" />

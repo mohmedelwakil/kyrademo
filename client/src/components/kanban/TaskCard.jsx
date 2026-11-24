@@ -1,5 +1,5 @@
-import React, { memo, useEffect, useRef } from 'react';
-import { motion, useAnimationControls } from 'framer-motion';
+import React, { memo } from 'react';
+import { motion } from 'framer-motion';
 import {
   CheckCircle2,
   Clock,
@@ -17,7 +17,6 @@ import {
   OctagonAlert,
   Maximize2,
 } from 'lucide-react';
-import TiltCard from '../common/TiltCard';
 import { useProjectActions } from '../../context/ProjectContext';
 
 const CARD_CONTENT = (
@@ -45,9 +44,11 @@ const CARD_CONTENT = (
           <span
             className={`inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold border ${currentType.bg}`}
             title={`Issue Type: ${currentType.label}`}
+            role="img"
+            aria-label={currentType.label}
           >
-            <TypeIcon className="h-2.5 w-2.5 shrink-0" />
-            <span className="hidden sm:inline font-mono">{currentType.label}</span>
+            {/* Icon only: the label did not fit narrow columns and pushed the points off the card. */}
+            <TypeIcon className="h-3 w-3 shrink-0" />
           </span>
           <span className="text-[11px] font-mono font-bold text-slate-700 dark:text-zinc-300 truncate">
             {task.key}
@@ -164,9 +165,9 @@ const CARD_CONTENT = (
       )}
 
       {/* Footer */}
-      <div className="flex items-center justify-between gap-1.5 pt-2 border-t glass-divider text-[11px] text-slate-600 dark:text-zinc-400">
-        {/* Left side gives way in narrow columns so the assignee avatar is never clipped. */}
-        <div className="flex min-w-0 items-center gap-2.5 overflow-hidden">
+      {/* Wraps in narrow columns (right-hand actions drop to a second line) so nothing is clipped. */}
+      <div className="flex flex-wrap items-center justify-between gap-1.5 pt-2 border-t glass-divider text-[11px] text-slate-600 dark:text-zinc-400">
+        <div className="flex items-center gap-2.5">
           {totalSubtasks > 0 && (
             <div className="flex items-center gap-1 text-[10px] font-medium" title={`${completedSubtasks}/${totalSubtasks} subtasks completed`}>
               <CheckSquare className="h-3 w-3 text-kyra-600 dark:text-sky-400" />
@@ -190,7 +191,7 @@ const CARD_CONTENT = (
           )}
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="ml-auto flex shrink-0 items-center gap-1.5">
           <button
             onPointerDown={(e) => e.stopPropagation()}
             onClick={(e) => {
@@ -243,37 +244,14 @@ function TaskCard({
   onStatusChange,
   isDragging = false,
   isOverlay = false,
-  settleKey = 0,
   isConnecting = false,
   linkedFilesCount = 0,
   blockerCount = 0,
-  isWireDragging = false,
   onToggleConnectionMode,
   onStartWireDrag,
   onHoverTask,
 }) {
   const { setSelectedTask, openCommitModalWithTask } = useProjectActions();
-  const controls = useAnimationControls();
-  const lastHandledSettleRef = useRef(0);
-
-  useEffect(() => {
-    if (!settleKey || isDragging || isOverlay || lastHandledSettleRef.current === settleKey) {
-      return;
-    }
-    lastHandledSettleRef.current = settleKey;
-    controls.start({
-      scaleX: [1.036, 0.978, 1.014, 0.995, 1],
-      scaleY: [0.958, 1.024, 0.988, 1.005, 1],
-      y: [3, -3.5, 1.2, -0.4, 0],
-      rotateZ: [0.25, -0.9, 0.45, -0.15, 0],
-      transition: {
-        duration: 0.56,
-        times: [0, 0.28, 0.56, 0.8, 1],
-        ease: [0.22, 1, 0.36, 1],
-      },
-    });
-  }, [settleKey, isDragging, isOverlay, controls]);
-
   const priorityColors = {
     URGENT: 'bg-kyra-900/15 text-kyra-950 border-kyra-800/30 dark:bg-sky-500/20 dark:text-sky-200 dark:border-sky-400/35 font-bold',
     HIGH:   'bg-kyra-500/20 text-kyra-900 border-kyra-400/45 dark:bg-sky-500/15 dark:text-sky-300 dark:border-sky-400/25 font-bold',
@@ -324,12 +302,11 @@ function TaskCard({
   // Translucent frosted cavity placeholder while card is lifted in DragOverlay
   if (isDragging) {
     return (
-      <div className="kanban-slot-placeholder relative rounded-xl p-3.5 mb-2.5 overflow-hidden transition-all duration-200">
+      <div className="kanban-slot-placeholder relative rounded-xl p-3.5 mb-2.5 overflow-hidden">
         <div className="pointer-events-none opacity-0 select-none" aria-hidden="true">
           {body}
         </div>
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-1">
-          <div className="h-1.5 w-10 rounded-full bg-kyra-500/35 dark:bg-sky-400/35 animate-pulse" />
           <span className="text-[10px] font-mono font-semibold text-kyra-800/75 dark:text-sky-300/80">
             {task.key}
           </span>
@@ -340,9 +317,7 @@ function TaskCard({
 
   return (
     <motion.div
-      animate={controls}
-      whileTap={!isOverlay ? { scale: 0.984 } : undefined}
-      style={{ transformOrigin: 'center center' }}
+      whileTap={!isOverlay ? { scale: 0.99 } : undefined}
       className="relative"
       onMouseEnter={() => {
         if (!isOverlay) onHoverTask?.(task.id);
@@ -351,10 +326,8 @@ function TaskCard({
         if (!isOverlay) onHoverTask?.(null);
       }}
     >
-      <TiltCard
+      <div
         data-task-card-id={!isOverlay ? task.id : undefined}
-        maxTilt={5}
-        disabled={isOverlay || isWireDragging}
         onClick={() => {
           if (isOverlay) return;
           if (onToggleConnectionMode) {
@@ -368,7 +341,7 @@ function TaskCard({
           e.stopPropagation();
           setSelectedTask(task);
         }}
-        className={`glass-card-surface group rounded-xl p-3.5 mb-2.5 ${
+        className={`glass-card-surface group relative overflow-hidden rounded-xl p-3.5 mb-2.5 ${
           isOverlay
             ? 'kanban-card-overlay cursor-grabbing select-none'
             : isConnecting
@@ -383,7 +356,7 @@ function TaskCard({
           />
         )}
         {body}
-      </TiltCard>
+      </div>
 
       {/* Right-edge Glowing Connection Origin Handle in Connection Mode */}
       {!isOverlay && isConnecting && (

@@ -1,5 +1,6 @@
 import React, { lazy, memo, Suspense, useCallback, useState } from 'react';
-import { MotionConfig } from 'framer-motion';
+import { MotionConfig, motion } from 'framer-motion';
+import { ENTER } from './lib/motion';
 import { ThemeProvider } from './context/ThemeContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ProjectProvider, useWorkspace, useProjectUI, useProjectActions } from './context/ProjectContext';
@@ -131,7 +132,14 @@ function MainLayout() {
         {/* Main Content Area */}
         <main className="flex-1 overflow-hidden flex flex-col relative z-10 rounded-3xl glass-panel">
           <div className="flex-1 overflow-hidden relative z-10 rounded-3xl">
-            <Suspense fallback={<ViewSkeleton />}>{ActiveView && <ActiveView />}</Suspense>
+            <Suspense fallback={<ViewSkeleton />}>
+              {/* Each view settles in on its own (keyed remount): no exit, so switching never waits. */}
+              {ActiveView && (
+                <motion.div key={activeTab} className="h-full" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={ENTER}>
+                  <ActiveView />
+                </motion.div>
+              )}
+            </Suspense>
           </div>
         </main>
       </div>

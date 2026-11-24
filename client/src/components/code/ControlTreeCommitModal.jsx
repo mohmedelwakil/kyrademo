@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { SPRING } from '../../lib/motion';
 import { createPortal } from 'react-dom';
 import ModalPresence from '../common/ModalPresence';
 import { motion } from 'framer-motion';
@@ -127,7 +128,7 @@ export default function ControlTreeCommitModal({
       <motion.div
         initial={{ opacity: 0, scale: 0.94, y: 12 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
-        transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+        transition={SPRING}
         className="glass-modal relative flex max-h-[88vh] w-full max-w-xl flex-col rounded-3xl overflow-hidden"
       >
         <div className="glass-column-header flex items-center justify-between px-6 py-4">

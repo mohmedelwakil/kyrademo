@@ -2,6 +2,15 @@
 
 The production refactor, one commit per phase. Each commit is a rollback point.
 
+## Design — Logo and calmer, more fluid motion
+
+- **New logo:** a "K" drawn as a branch graph, with the main branch as the stem and two arms forking from one commit, on an icy glass tile. One shared component (`KyraLogo.jsx`) replaces three copies in the navbar, landing page and sign-in. It is also the browser tab icon, which was missing (`/kyra-icon.svg` returned 404).
+- **Drag and drop, simplified:** a held card lifts 2% with a deeper shadow and follows the pointer flat. The drop is a single 220ms ease-out glide into its slot. Removed: velocity tilt, squash-and-stretch landing, ripple rings, column splash, settle wobble, the pulsing placeholder bar, the count-badge pop and the pointer-tracking 3D hover tilt on cards (which also re-rendered the card on every mouse move). Card hover is now a 1px lift, on mouse and trackpad only.
+- **Confetti** on moving a card to Done is now opt-in (Settings). Sprint completion still celebrates.
+- **One motion language:** `src/lib/motion.js` (EASE_OUT, SPRING, ENTER) and matching CSS tokens (`--ease-out`, `--dur-fast/base/slow`). All framer springs are critically damped (no overshoot), and modal and popover entrances no longer overshoot. Tailwind's `transition-all` no longer animates `backdrop-filter` or border widths, and every transition uses the shared curve.
+- **Views fade in** (220ms) when you switch between Board, Backlog, Control Tree and the rest.
+- **Board layout:** columns keep a 14rem minimum and the board scrolls sideways instead of crushing cards at 1280px with the files panel open. Card footers wrap instead of clipping, and the type badge is icon-only.
+
 ## Follow-up — Review cleanup
 
 - **One AI provider path:** Copilot chat, task breakdown and merge proposals all go through `callModel()` in `server/src/services/aiService.js`. It is the only place prompts are redacted and sent to Gemini or Ollama. The file went from 634 to 518 lines. Behaviour is unchanged: an engine you chose explicitly still reports why it is offline, and breakdown still falls back to heuristics. Choosing Gemini without a key no longer quietly tries Ollama for breakdowns. All calls now time out after 60s.

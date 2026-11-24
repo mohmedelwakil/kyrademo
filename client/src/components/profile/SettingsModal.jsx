@@ -58,7 +58,7 @@ export default function SettingsModal({ isOpen, onClose }) {
       const storedOllamaModel = localStorage.getItem('kyra_ollama_model') || 'llama3.2';
       setOllamaModel(storedOllamaModel);
 
-      const confettiPref = localStorage.getItem('kyra_confetti') !== 'false';
+      const confettiPref = localStorage.getItem('kyra_confetti') === 'true';
       setConfettiEnabled(confettiPref);
 
       if (storedKey) {

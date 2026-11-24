@@ -1,4 +1,5 @@
 import React from 'react';
+import { SPRING } from '../../lib/motion';
 import { motion } from 'framer-motion';
 import {
   Kanban,
@@ -160,7 +161,7 @@ export default function Sidebar({ isMobileOpen, onCloseMobile }) {
                         <motion.span
                           layoutId="sidebar-active"
                           className="glass-active absolute inset-0 rounded-xl"
-                          transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                          transition={SPRING}
                           aria-hidden="true"
                         />
                       )}

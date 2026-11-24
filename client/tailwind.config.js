@@ -7,6 +7,14 @@ export default {
   darkMode: 'class',
   theme: {
     extend: {
+      // One motion language for every Tailwind transition: the shared ease-out, and
+      // "transition-all" limited to cheap properties (never backdrop-filter or border widths).
+      transitionProperty: {
+        all: 'color, background-color, border-color, text-decoration-color, fill, stroke, opacity, box-shadow, transform, width, height',
+      },
+      transitionTimingFunction: { DEFAULT: 'cubic-bezier(0.23, 1, 0.32, 1)' },
+      transitionDuration: { DEFAULT: '200ms' },
+
       // ── kyraAI 3-Theme Glassmorphism Design System ──────────────────────
       fontFamily: {
         display: ['Syne', 'system-ui', 'sans-serif'],
@@ -89,20 +97,14 @@ export default {
           from: { opacity: '0' },
           to:   { opacity: '1' },
         },
+        // Entrances settle without overshoot: a short move and fade on the shared ease-out.
         springPop: {
-          '0%':   { opacity: '0', transform: 'scale(0.84) translateY(-10px)' },
-          '65%':  { opacity: '1', transform: 'scale(1.03) translateY(2px)' },
-          '100%': { opacity: '1', transform: 'scale(1) translateY(0)' },
+          from: { opacity: '0', transform: 'scale(0.97) translateY(-4px)' },
+          to:   { opacity: '1', transform: 'none' },
         },
         springModal: {
-          '0%':   { opacity: '0', transform: 'scale(0.92) translateY(14px)' },
-          '70%':  { opacity: '1', transform: 'scale(1.015) translateY(-2px)' },
-          '100%': { opacity: '1', transform: 'scale(1) translateY(0)' },
-        },
-        cardSnap: {
-          '0%':   { opacity: '0.85', transform: 'scale(1.06) translateY(-6px)' },
-          '60%':  { opacity: '1', transform: 'scale(0.985) translateY(2px)' },
-          '100%': { opacity: '1', transform: 'scale(1) translateY(0)' },
+          from: { opacity: '0', transform: 'scale(0.97) translateY(8px)' },
+          to:   { opacity: '1', transform: 'none' },
         },
         shimmer: {
           '0%':   { backgroundPosition: '-200% 0' },
@@ -118,13 +120,13 @@ export default {
         float:         'float 6s ease-in-out infinite',
         'float-slow':  'float 9s ease-in-out infinite',
         'spin-3d':     'spin3d 20s linear infinite',
-        'fade-up':     'fadeUp 0.35s cubic-bezier(0.22,1,0.36,1) forwards',
-        'fade-in':     'fadeIn 0.28s ease forwards',
-        'spring-pop':  'springPop 0.38s cubic-bezier(0.34,1.56,0.64,1) forwards',
-        'spring-modal':'springModal 0.4s cubic-bezier(0.22,1.25,0.36,1) forwards',
-        'card-snap':   'cardSnap 0.42s cubic-bezier(0.34,1.56,0.64,1) forwards',
+        // Keep in step with --ease-out / --dur-* in index.css and src/lib/motion.js.
+        'fade-up':     'fadeUp 260ms cubic-bezier(0.23,1,0.32,1) both',
+        'fade-in':     'fadeIn 200ms cubic-bezier(0.23,1,0.32,1) both',
+        'spring-pop':  'springPop 180ms cubic-bezier(0.23,1,0.32,1) both',
+        'spring-modal':'springModal 260ms cubic-bezier(0.23,1,0.32,1) both',
         shimmer:       'shimmer 2s linear infinite',
-        'slide-right': 'slideInRight 0.34s cubic-bezier(0.22,1,0.36,1) forwards',
+        'slide-right': 'slideInRight 320ms cubic-bezier(0.32,0.72,0,1) both',
       },
     },
   },
