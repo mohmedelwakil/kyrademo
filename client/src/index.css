@@ -571,3 +571,24 @@ html.theme-dark .landing-glow {
 }
 html.theme-dark .landing-glow-bottom { background: radial-gradient(50% 60% at 50% 100%, rgba(34, 211, 238, 0.16), transparent 72%); }
 html.theme-dark .landing-panel { background: linear-gradient(150deg, rgba(34, 211, 238, 0.08), rgba(46, 120, 210, 0.12)); }
+
+/* ─── Logo colours per theme (components/common/KyraLogo.jsx) ──────────── */
+:root,
+html.theme-icy {
+  --logo-stem: #0F2A4A;
+  --logo-arm-a: #7CCBF7;
+  --logo-arm-b: #3A93E0;
+  --logo-arm-c: #1D5FB0;
+}
+html.theme-mist {
+  --logo-stem: #1E293B;
+  --logo-arm-a: #8CC6EC;
+  --logo-arm-b: #4A8CC8;
+  --logo-arm-c: #2B5E94;
+}
+html.theme-dark {
+  --logo-stem: #F5F3EA;
+  --logo-arm-a: #D4F2FF;
+  --logo-arm-b: #86D8FD;
+  --logo-arm-c: #5EC4F8;
+}

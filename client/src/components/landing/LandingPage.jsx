@@ -1,8 +1,9 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AnimatePresence,
   motion,
   useMotionValue,
+  useMotionValueEvent,
   useReducedMotion,
   useScroll,
   useSpring,
@@ -257,6 +258,104 @@ function StepCard({ step, flip }) {
   );
 }
 
+const NAV_LINKS = [
+  { id: 'product', label: 'Product' },
+  { id: 'how', label: 'How it works' },
+  { id: 'faq', label: 'Questions' }
+];
+
+/** Which of the given section ids is crossing the middle band of the screen, if any. */
+function useActiveSection(ids) {
+  const [active, setActive] = useState(null);
+  useEffect(() => {
+    const seen = new Map();
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) seen.set(e.target.id, e.isIntersecting);
+        setActive(ids.find((id) => seen.get(id)) ?? null);
+      },
+      { rootMargin: '-45% 0px -50% 0px' }
+    );
+    ids.forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) observer.observe(el);
+    });
+    return () => observer.disconnect();
+  }, [ids]);
+  return active;
+}
+
+const NAV_IDS = NAV_LINKS.map((l) => l.id);
+
+/**
+ * Floating glass nav. It tightens and gains a shadow once the page scrolls, a glass
+ * pill slides to the section being read, and a hairline along its bottom edge fills
+ * with reading progress.
+ */
+function LandingNav({ onStart, onSignIn }) {
+  const { scrollY, scrollYProgress } = useScroll();
+  const [scrolled, setScrolled] = useState(false);
+  useMotionValueEvent(scrollY, 'change', (y) => setScrolled(y > 24));
+  const active = useActiveSection(NAV_IDS);
+
+  return (
+    <header className="fixed inset-x-0 top-4 z-40 px-4">
+      <motion.nav
+        initial={{ opacity: 0, y: -24 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={POUR}
+        aria-label="Main"
+        className={`glass-shell relative mx-auto flex max-w-5xl items-center justify-between gap-3 overflow-hidden rounded-full pl-4 pr-2 transition-[padding,box-shadow] duration-300 ${
+          scrolled ? 'py-1.5 shadow-[0_18px_40px_-18px_rgba(15,42,82,0.35)]' : 'py-2.5'
+        }`}
+      >
+        <a href="#top" className="flex items-center gap-2.5" aria-label="Kyra, back to top">
+          <KyraMark size={30} />
+          <KyraWordmark className="text-[17px]" />
+        </a>
+
+        <div className="hidden items-center gap-1 md:flex">
+          {NAV_LINKS.map((link) => {
+            const isActive = active === link.id;
+            return (
+              <a
+                key={link.id}
+                href={`#${link.id}`}
+                aria-current={isActive ? 'true' : undefined}
+                className={`relative rounded-full px-3.5 py-1.5 text-sm font-medium ${
+                  isActive ? 'text-[var(--active-text)]' : 'text-slate-700 hover:text-slate-900 dark:text-zinc-300 dark:hover:text-white'
+                }`}
+              >
+                {isActive && <motion.span layoutId="landing-nav-active" transition={SPRING} className="glass-active absolute inset-0 rounded-full" aria-hidden="true" />}
+                <span className="relative">{link.label}</span>
+              </a>
+            );
+          })}
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <div className="hidden sm:block"><ThemeSwitcher /></div>
+          <span className="mx-1 hidden h-5 w-px bg-slate-400/40 dark:bg-white/15 sm:block" aria-hidden="true" />
+          <button onClick={onSignIn} className="rounded-full px-3 py-2 text-sm font-semibold text-slate-700 hover:text-slate-900 dark:text-zinc-300 dark:hover:text-white">
+            Sign in
+          </button>
+          <button onClick={onStart} className="app-btn-primary group rounded-full px-4 py-2 text-sm">
+            Get started
+            <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+          </button>
+        </div>
+
+        {/* Reading progress */}
+        <motion.span
+          style={{ scaleX: scrollYProgress }}
+          className="absolute inset-x-6 bottom-0 h-[2px] origin-left rounded-full bg-gradient-to-r from-kyra-500 to-cyan-400 opacity-70"
+          aria-hidden="true"
+        />
+      </motion.nav>
+    </header>
+  );
+}
+
 export default function LandingPage() {
   const { openAuthModal } = useAuth();
   const reduce = useReducedMotion();
@@ -272,34 +371,7 @@ export default function LandingPage() {
     <div className="relative min-h-screen overflow-x-clip bg-[var(--ice-bg)] text-slate-900 dark:text-zinc-100">
       <motion.div style={{ y: glowY }} className="landing-glow pointer-events-none absolute inset-x-0 top-0 h-[960px]" aria-hidden="true" />
 
-      {/* Floating glass nav */}
-      <header className="fixed inset-x-0 top-4 z-40 px-4">
-        <motion.nav
-          initial={{ opacity: 0, y: -24 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={POUR}
-          className="glass-shell mx-auto flex max-w-4xl items-center justify-between gap-3 rounded-full py-2 pl-4 pr-2"
-          aria-label="Main"
-        >
-          <a href="#top" className="flex items-center gap-2">
-            <KyraMark size={26} />
-            <KyraWordmark className="text-base" />
-          </a>
-          <div className="hidden items-center gap-6 text-sm font-medium text-slate-700 dark:text-zinc-300 md:flex">
-            <a href="#how" className="hover:text-slate-900 dark:hover:text-white">How it works</a>
-            <a href="#faq" className="hover:text-slate-900 dark:hover:text-white">Questions</a>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <div className="hidden sm:block"><ThemeSwitcher /></div>
-            <button onClick={signIn} className="rounded-full px-3 py-2 text-sm font-semibold text-slate-700 hover:text-slate-900 dark:text-zinc-300 dark:hover:text-white">
-              Sign in
-            </button>
-            <button onClick={start} className="app-btn-primary rounded-full px-4 py-2 text-sm">
-              Get started
-            </button>
-          </div>
-        </motion.nav>
-      </header>
+      <LandingNav onStart={start} onSignIn={signIn} />
 
       <main id="top" className="relative">
         {/* Hero: everything pours in from above, in reading order */}
@@ -342,7 +414,7 @@ export default function LandingPage() {
         </section>
 
         {/* Product preview on a 3D stage */}
-        <section className="mx-auto mt-16 max-w-6xl px-4 sm:px-6" aria-label="Product preview">
+        <section id="product" className="mx-auto mt-16 max-w-6xl scroll-mt-28 px-4 sm:px-6" aria-label="Product preview">
           <Pour delay={0.75} className="flex justify-center">
             <div className="glass-shell inline-flex gap-1 rounded-full p-1" role="tablist" aria-label="Choose a view">
               {PREVIEWS.map((p) => {
