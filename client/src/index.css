@@ -459,35 +459,11 @@ html.theme-dark .kanban-column-drop-active {
   background: rgba(34, 211, 238, 0.06) !important;
 }
 
-/* ─── 3D & Perspective ───────────────────────────────────────────────────── */
-.perspective-container {
-  perspective: 1200px;
-  perspective-origin: 50% 50%;
-}
-
-.preserve-3d {
-  transform-style: preserve-3d;
-}
-
 /* ─── Selection ──────────────────────────────────────────────────────────── */
 ::selection {
   background: rgba(59, 130, 246, 0.24);
   color: inherit;
 }
-
-/* ─── 3D Keyframes & Helpers ─────────────────────────────────────────────── */
-@keyframes floatYSlow {
-  0%, 100% { transform: translateY(0px) rotate(0deg); }
-  50% { transform: translateY(-10px) rotate(1deg); }
-}
-
-@keyframes floatYAlt {
-  0%, 100% { transform: translateY(0px) rotate(0deg); }
-  50% { transform: translateY(10px) rotate(-1deg); }
-}
-
-.animate-float-alt { animation: floatYAlt 7s ease-in-out infinite; }
-.animate-float-slow-alt { animation: floatYSlow 9s ease-in-out infinite; }
 
 /* RBAC: admin-only control shown disabled for non-admins (see features/auth/Can.jsx) */
 .kyra-locked { display: inline-flex; cursor: not-allowed; }
@@ -535,20 +511,6 @@ html.theme-dark .kanban-column-drop-active {
 }
 @keyframes skeletonSweep { to { transform: translateX(100%); } }
 
-/* ─── Hover sheen: a single specular sweep across a glass card ─────────────── */
-.glass-sheen { position: relative; overflow: hidden; }
-.glass-sheen::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: linear-gradient(115deg, transparent 35%, var(--glare-color) 50%, transparent 65%);
-  transform: translateX(-120%);
-  transition: transform 700ms var(--ease-out);
-}
-.glass-sheen:hover::before { transform: translateX(120%); }
-
-
 /* ─── Wire energy pulse (task ↔ file couplings) ──────────────────────────── */
 .wire-pulse {
   stroke: #ecfeff;
@@ -578,6 +540,34 @@ html:not(.theme-dark) .wire-pulse { stroke: #ffffff; }
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
-  .glass-skeleton::after, .glass-sheen::before, .wire-pulse { display: none; }
+  .glass-skeleton::after, .wire-pulse { display: none; }
   .node-breathe { animation: none; transform: scale(1.35); opacity: 0.6; }
 }
+
+/* ─── Landing page glow (light blue / cyan, never warm) ─────────────────── */
+.landing-glow {
+  background:
+    radial-gradient(48% 42% at 50% 30%, rgba(111, 185, 244, 0.55), transparent 72%),
+    radial-gradient(30% 28% at 74% 18%, rgba(165, 243, 252, 0.5), transparent 70%),
+    radial-gradient(28% 26% at 26% 22%, rgba(186, 219, 252, 0.6), transparent 70%);
+}
+.landing-glow-bottom {
+  background: radial-gradient(50% 60% at 50% 100%, rgba(111, 185, 244, 0.5), transparent 72%);
+}
+.landing-panel {
+  background: linear-gradient(150deg, rgba(186, 219, 252, 0.55), rgba(111, 185, 244, 0.22));
+}
+html.theme-mist .landing-glow {
+  background:
+    radial-gradient(48% 42% at 50% 30%, rgba(148, 178, 214, 0.5), transparent 72%),
+    radial-gradient(30% 28% at 74% 18%, rgba(203, 213, 225, 0.7), transparent 70%);
+}
+html.theme-mist .landing-glow-bottom { background: radial-gradient(50% 60% at 50% 100%, rgba(148, 178, 214, 0.5), transparent 72%); }
+html.theme-mist .landing-panel { background: linear-gradient(150deg, rgba(226, 232, 240, 0.7), rgba(148, 178, 214, 0.25)); }
+html.theme-dark .landing-glow {
+  background:
+    radial-gradient(48% 42% at 50% 30%, rgba(34, 211, 238, 0.14), transparent 72%),
+    radial-gradient(30% 28% at 28% 18%, rgba(46, 120, 210, 0.2), transparent 70%);
+}
+html.theme-dark .landing-glow-bottom { background: radial-gradient(50% 60% at 50% 100%, rgba(34, 211, 238, 0.16), transparent 72%); }
+html.theme-dark .landing-panel { background: linear-gradient(150deg, rgba(34, 211, 238, 0.08), rgba(46, 120, 210, 0.12)); }

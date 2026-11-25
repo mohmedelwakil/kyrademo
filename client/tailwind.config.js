@@ -80,15 +80,6 @@ export default {
       },
 
       keyframes: {
-        float: {
-          '0%, 100%': { transform: 'translateY(0px) rotate(0deg)' },
-          '33%':      { transform: 'translateY(-8px) rotate(0.5deg)' },
-          '66%':      { transform: 'translateY(-4px) rotate(-0.5deg)' },
-        },
-        spin3d: {
-          '0%':   { transform: 'rotateY(0deg) rotateX(5deg)' },
-          '100%': { transform: 'rotateY(360deg) rotateX(5deg)' },
-        },
         fadeUp: {
           from: { opacity: '0', transform: 'translateY(10px)' },
           to:   { opacity: '1', transform: 'translateY(0)' },
@@ -117,9 +108,6 @@ export default {
       },
 
       animation: {
-        float:         'float 6s ease-in-out infinite',
-        'float-slow':  'float 9s ease-in-out infinite',
-        'spin-3d':     'spin3d 20s linear infinite',
         // Keep in step with --ease-out / --dur-* in index.css and src/lib/motion.js.
         'fade-up':     'fadeUp 260ms cubic-bezier(0.23,1,0.32,1) both',
         'fade-in':     'fadeIn 200ms cubic-bezier(0.23,1,0.32,1) both',
