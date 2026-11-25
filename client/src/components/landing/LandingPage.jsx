@@ -288,7 +288,6 @@ export default function LandingPage() {
           <div className="hidden items-center gap-6 text-sm font-medium text-slate-700 dark:text-zinc-300 md:flex">
             <a href="#how" className="hover:text-slate-900 dark:hover:text-white">How it works</a>
             <a href="#faq" className="hover:text-slate-900 dark:hover:text-white">Questions</a>
-            <a href="/kyraAI_System_Analysis_and_Requirements_Report.pdf" className="hover:text-slate-900 dark:hover:text-white">Specs</a>
           </div>
           <div className="flex items-center gap-1.5">
             <div className="hidden sm:block"><ThemeSwitcher /></div>
@@ -432,7 +431,6 @@ export default function LandingPage() {
             <KyraWordmark className="text-sm" />
           </div>
           <div className="flex items-center gap-5">
-            <a href="/kyraAI_System_Analysis_and_Requirements_Report.pdf" className="hover:text-slate-900 dark:hover:text-white">Specs report (PDF)</a>
             <button onClick={signIn} className="hover:text-slate-900 dark:hover:text-white">Sign in</button>
             <span>© {new Date().getFullYear()} kyraAI</span>
           </div>
