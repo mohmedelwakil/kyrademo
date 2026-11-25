@@ -30,3 +30,5 @@ test-hitl.db
 test-hitl.db-journal
 test-matrix.db
 test-matrix.db-journal
+test-extension.db
+test-extension.db-journal

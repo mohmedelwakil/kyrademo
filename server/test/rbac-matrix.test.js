@@ -92,6 +92,7 @@ const commitTo = (branch) => ({ projectId: P(), branch, message: 'm', files: [{ 
 const ADMIN_ONLY = [
   ['update project', 'PUT', () => `/projects/${P()}`, { title: 'renamed' }],
   ['delete project', 'DELETE', () => `/projects/${P()}`],
+  ['regenerate extension code', 'POST', () => `/projects/${P()}/regenerate-code`],
   ['add member', 'POST', () => `/projects/${P()}/members`, { email: 'new@kyra.test', role: 'DEVELOPER' }],
   ['create task', 'POST', () => '/tasks', () => ({ projectId: P(), title: 'x' })],
   ['edit task', 'PUT', () => `/tasks/${ids.task}`, { title: 'x' }],

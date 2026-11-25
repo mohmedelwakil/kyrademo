@@ -13,6 +13,7 @@
 import prisma from '../prisma.js';
 import { normalizeRole, can } from '../lib/roles.js';
 import { badRequest, forbidden, notFound } from '../lib/http.js';
+import { normalizeConnectionCode } from '../lib/connectionCode.js';
 
 /** Load the caller's ACTIVE membership in a project (or null). */
 export async function findMembership(projectId, userId) {
@@ -91,6 +92,18 @@ export const fromSprint = (param = 'id') => async (req) => {
   const sprint = await prisma.sprint.findUnique({ where: { id: req.params[param] } });
   if (!sprint) throw notFound('Sprint not found');
   return { projectId: sprint.projectId, sprint };
+};
+
+/**
+ * Resolve a project from the VS Code extension's connection code in the body.
+ * An unknown code is a 404, exactly like a project the caller is not in.
+ */
+export const fromConnectionCode = (name = 'connectionCode') => async (req) => {
+  const code = normalizeConnectionCode(req.body?.[name]);
+  if (!code) throw badRequest('connectionCode must look like KYRA-XXXX-XXXX');
+  const project = await prisma.project.findUnique({ where: { connectionCode: code }, select: { id: true } });
+  if (!project) throw notFound('Project not found');
+  return { projectId: project.id };
 };
 
 /**

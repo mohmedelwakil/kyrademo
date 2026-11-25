@@ -76,6 +76,8 @@ export const api = {
   getTimeline:   (id)     => request(`/projects/${id}/timeline`),
   getActivity:   (id)     => request(`/projects/${id}/activity`),
   getProjectPermissions: (id) => request(`/projects/${id}/permissions`),
+  /** Owner only. Returns the new extension state; the old code stops working at once. */
+  regenerateConnectionCode: (id) => request(`/projects/${id}/regenerate-code`, { method: 'POST' }),
 
   // ── Project Members ───────────────────────────────────────────────────────
   getProjectMembers: (projectId) => request(`/projects/${projectId}/members`),

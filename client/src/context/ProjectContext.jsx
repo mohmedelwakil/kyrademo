@@ -68,6 +68,10 @@ export function ProjectProvider({ children }) {
   const [branches, setBranches] = useState([]);
   const [sprints, setSprints] = useState([]);
   const [blockers, setBlockers] = useState([]);
+  // VS Code extension state pushed live (projectId -> { connectionCode,
+  // extensionStatus, lastSyncedAt, connectedUser }). Kept apart from
+  // activeProject so a status change does not reset forms that watch it.
+  const [extensionByProject, setExtensionByProject] = useState({});
 
   const projectId = activeProject?.id ?? null;
 
@@ -345,7 +349,12 @@ export function ProjectProvider({ children }) {
       noteEvent(meta);
       if (blocker.projectId === projectId) setBlockers((prev) => upsertById(prev, blocker));
     };
+    const handleExtensionStatus = (state, meta) => {
+      noteEvent(meta);
+      if (state?.projectId) setExtensionByProject((prev) => ({ ...prev, [state.projectId]: state }));
+    };
     const realtimeExtras = {
+      'project:extension_status': handleExtensionStatus,
       'sprint:upserted': handleSprint,
       'sprint:deleted': handleSprintDeleted,
       'tasks:sprint_moved': handleSprintMoved,
@@ -576,6 +585,11 @@ export function ProjectProvider({ children }) {
     );
   }, []);
 
+  /** Apply an extension state returned by the API (the socket echo carries the same). */
+  const applyExtensionState = useCallback((state) => {
+    if (state?.projectId) setExtensionByProject((prev) => ({ ...prev, [state.projectId]: state }));
+  }, []);
+
   // ── Context values (memoised so unchanged slices keep their identity) ─────
   const workspace = useMemo(
     () => ({
@@ -587,9 +601,10 @@ export function ProjectProvider({ children }) {
       projectPermissions,
       projectMembers,
       loadingMembers,
-      connectedWorkspace
+      connectedWorkspace,
+      extensionByProject
     }),
-    [projects, activeProject, loadingProjects, users, activeUser, projectPermissions, projectMembers, loadingMembers, connectedWorkspace]
+    [projects, activeProject, loadingProjects, users, activeUser, projectPermissions, projectMembers, loadingMembers, connectedWorkspace, extensionByProject]
   );
 
   // Board filters live here rather than in the UI slice: the board is their only
@@ -642,9 +657,11 @@ export function ProjectProvider({ children }) {
       connectTaskToFile,
       disconnectTaskFromFile,
       toggleTaskFileLink,
-      upsertBranch
+      upsertBranch,
+      applyExtensionState
     }),
     [
+      applyExtensionState,
       openCommitModalWithTask,
       refreshPermissions,
       refreshMembers,

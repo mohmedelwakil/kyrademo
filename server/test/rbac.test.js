@@ -85,10 +85,10 @@ before(async () => {
   for (const [k, u] of Object.entries(users)) ids[k] = u.id;
 
   const project = await prisma.project.create({
-    data: { key: 'RBAC', title: 'RBAC Project', description: '', repoName: 'rbac' }
+    data: { key: 'RBAC', title: 'RBAC Project', description: '', repoName: 'rbac', connectionCode: 'KYRA-RBAC-AAAA' }
   });
   const other = await prisma.project.create({
-    data: { key: 'OTHER', title: 'Other Project', description: '', repoName: 'other' }
+    data: { key: 'OTHER', title: 'Other Project', description: '', repoName: 'other', connectionCode: 'KYRA-THRB-BBBB' }
   });
   ids.project = project.id;
   ids.other = other.id;

@@ -43,6 +43,7 @@ model User {
   resolvedBlockers Blocker[]      @relation("BlockerResolver")
   notifications   Notification[]  @relation("NotificationRecipient")
   actedNotifications Notification[] @relation("NotificationActor")
+  extensionProjects  Project[]      @relation("ExtensionSession")
 
   createdAt DateTime @default(now())
 }
@@ -75,6 +76,17 @@ model Project {
   createdById String?
   createdBy   User?   @relation("ProjectCreator", fields: [createdById], references: [id], onDelete: SetNull)
 
+  /// VS Code extension pairing. The code (KYRA-XXXX-XXXX) is pasted into the
+  /// extension; on its own it grants nothing — the extension must also send a
+  /// signed-in member's JWT. Regenerating it invalidates the old one.
+  connectionCode  String    @unique
+  /// CONNECTED | DISCONNECTED
+  extensionStatus String    @default("DISCONNECTED")
+  lastSyncedAt    DateTime?
+  /// The developer whose IDE session is currently linked (null when disconnected).
+  connectedUserId String?
+  connectedUser   User?     @relation("ExtensionSession", fields: [connectedUserId], references: [id], onDelete: SetNull)
+
   tasks         Task[]
   commits       Commit[]
   files         RepoFile[]
@@ -90,6 +102,7 @@ model Project {
   updatedAt DateTime @updatedAt
 
   @@index([createdById])
+  @@index([connectedUserId])
 }
 
 /// A time-boxed iteration. Only Owners/Admins may create or close one.

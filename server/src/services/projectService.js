@@ -11,6 +11,7 @@ import { conflict, badRequest, notFound } from '../lib/http.js';
 import { serializeCommits, serializeTasks } from '../lib/serialize.js';
 import { DEFAULT_BRANCH } from '../lib/domain.js';
 import { realtime } from '../realtime/bus.js';
+import { withUniqueCode } from '../lib/connectionCode.js';
 
 const DAY_MS = 86400000;
 
@@ -114,9 +115,12 @@ export async function create(actor, input) {
   const invitees = members.filter((m) => m.email !== actor.user.email.toLowerCase());
   const knownUsers = await users.mapByEmails(invitees.map((m) => m.email));
 
-  const project = await prisma.$transaction(async (tx) => {
+  // A collision on the connection code (40 random bits) rolls the transaction
+  // back and the whole create is retried with a fresh code.
+  const project = await withUniqueCode((connectionCode) => prisma.$transaction(async (tx) => {
     const created = await projects.create(
       {
+        connectionCode,
         title,
         key: cleanKey,
         description: description || '',
@@ -169,7 +173,7 @@ export async function create(actor, input) {
       });
     }
     return created;
-  });
+  }));
 
   // Email dispatch is outside the transaction so a mail failure cannot roll back
   // a created project.

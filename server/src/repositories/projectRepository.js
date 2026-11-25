@@ -14,7 +14,8 @@ export function listForUser(userId, client = prisma) {
     orderBy: { updatedAt: 'desc' },
     include: {
       _count: { select: { tasks: true, commits: true, files: true } },
-      members: { where: { userId }, select: { role: true } }
+      members: { where: { userId }, select: { role: true } },
+      connectedUser: publicUser
     }
   });
 }

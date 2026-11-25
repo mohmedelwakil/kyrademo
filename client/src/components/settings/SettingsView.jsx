@@ -24,6 +24,7 @@ import { useProject } from '../../context/ProjectContext';
 import { useProjectPermissions } from '../../features/auth/permissions';
 import { AdminOnlyHint } from '../../features/auth/Can';
 import { api } from '../../api';
+import ExtensionConnectionCard from '../project/ExtensionConnectionCard';
 
 const THEME_ICONS = {
   icy: Snowflake,
@@ -560,6 +561,8 @@ export default function SettingsView() {
             </span>
           )}
         </div>
+
+        {activeProject && <ExtensionConnectionCard project={activeProject} />}
 
         {activeProject ? (
           <form onSubmit={handleUpdateProject} className="space-y-4 text-xs">

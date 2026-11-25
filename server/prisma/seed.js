@@ -1,5 +1,6 @@
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
+import { generateConnectionCode } from '../src/lib/connectionCode.js';
 
 const prisma = new PrismaClient();
 
@@ -81,6 +82,7 @@ async function main() {
     data: {
       title: 'SmartCampus AI Assistant',
       key: 'CAMPUS',
+      connectionCode: generateConnectionCode(),
       description: 'University graduation capstone project: AI-driven campus navigation, automated schedule sync, and student help desk.',
       category: 'College Capstone Project',
       repoName: 'smart-campus-ai',
@@ -92,6 +94,7 @@ async function main() {
     data: {
       title: 'PulseTrack Health MVP',
       key: 'PULSE',
+      connectionCode: generateConnectionCode(),
       description: 'Startup MVP: Real-time biometric monitoring and telemetry stream alerts for clinics and wearable fitness tracking.',
       category: 'Startup SaaS',
       repoName: 'pulse-track-mvp',
