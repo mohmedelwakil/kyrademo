@@ -7,19 +7,14 @@
  */
 import { test, before, after, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { execSync } from 'node:child_process';
-import fs from 'node:fs';
 import http from 'node:http';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { useTestDatabase } from './helpers/testDatabase.js';
 import { plan } from '../src/services/rebalanceService.js';
 import { checkSyntax } from '../src/lib/syntaxCheck.js';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const serverRoot = path.join(__dirname, '..');
 
 process.env.NODE_ENV = 'test';
-process.env.DATABASE_URL = 'file:./test-hitl.db';
+const resetTestDatabase = useTestDatabase('hitl');
 process.env.JWT_SECRET = 'test-secret-'.padEnd(64, 'h');
 process.env.BCRYPT_ROUNDS = '10';
 
@@ -48,8 +43,7 @@ const newTask = async (title, extra = {}) =>
   (await api('POST', '/tasks', { token: tokens.owner, body: { projectId: ids.project, title, ...extra } })).body;
 
 before(async () => {
-  for (const f of ['test-hitl.db', 'test-hitl.db-journal']) fs.rmSync(path.join(serverRoot, 'prisma', f), { force: true });
-  execSync('npx prisma migrate deploy', { cwd: serverRoot, env: { ...process.env }, stdio: 'pipe' });
+  resetTestDatabase();
 
   ({ default: prisma } = await import('../src/prisma.js'));
   const { default: app } = await import('../src/app.js');

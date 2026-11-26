@@ -8,17 +8,12 @@
  */
 import { test, before, after, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { execSync } from 'node:child_process';
-import fs from 'node:fs';
 import http from 'node:http';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { useTestDatabase } from './helpers/testDatabase.js';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const serverRoot = path.join(__dirname, '..');
 
 process.env.NODE_ENV = 'test';
-process.env.DATABASE_URL = 'file:./test.db';
+const resetTestDatabase = useTestDatabase('rbac');
 process.env.JWT_SECRET = 'test-secret-'.padEnd(64, 'x');
 process.env.BCRYPT_ROUNDS = '10';
 
@@ -48,14 +43,7 @@ async function api(method, url, { token, body, headers = {} } = {}) {
 }
 
 before(async () => {
-  // Fresh throwaway DB: remove our own test file, then create the schema.
-  for (const f of ['test.db', 'test.db-journal']) fs.rmSync(path.join(serverRoot, 'prisma', f), { force: true });
-  // migrate deploy (not db push) so every run also exercises the real migrations.
-  execSync('npx prisma migrate deploy', {
-    cwd: serverRoot,
-    env: { ...process.env },
-    stdio: 'pipe'
-  });
+  resetTestDatabase();
 
   ({ default: prisma } = await import('../src/prisma.js'));
   const { default: app } = await import('../src/app.js');
@@ -93,16 +81,16 @@ before(async () => {
   ids.project = project.id;
   ids.other = other.id;
 
-  // Canonical values are what the database stores post-Phase-2; the legacy
-  // spellings here prove normalizeRole() still covers older rows.
-  const roles = { owner: 'OWNER', admin: 'Lead', dev: 'DEVELOPER', dev2: 'Developer', viewer: 'QA' };
+  // Roles are a PostgreSQL enum, so only canonical values can be stored;
+  // normalizeRole() still maps legacy labels that arrive as API input.
+  const roles = { owner: 'OWNER', admin: 'ADMIN', dev: 'DEVELOPER', dev2: 'DEVELOPER', viewer: 'VIEWER' };
   for (const [k, role] of Object.entries(roles)) {
     await prisma.projectMember.create({
       data: { projectId: project.id, userId: users[k].id, email: users[k].email, name: k, role, status: 'ACTIVE' }
     });
   }
   await prisma.projectMember.create({
-    data: { projectId: other.id, userId: users.outsider.id, email: users.outsider.email, name: 'outsider', role: 'Owner', status: 'ACTIVE' }
+    data: { projectId: other.id, userId: users.outsider.id, email: users.outsider.email, name: 'outsider', role: 'OWNER', status: 'ACTIVE' }
   });
 
   ids.devTask = (await prisma.task.create({ data: { key: 'RBAC-101', title: 'dev task', projectId: project.id, assigneeId: users.dev.id } })).id;

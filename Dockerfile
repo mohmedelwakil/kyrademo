@@ -10,7 +10,7 @@ RUN npm run build
 FROM node:20-alpine
 WORKDIR /app
 
-# Install openssl for Prisma SQLite support on Alpine
+# openssl is required by the Prisma query engine on Alpine
 RUN apk add --no-cache openssl
 
 COPY server/package*.json ./server/
@@ -20,15 +20,14 @@ RUN npm install
 COPY server/ ./
 RUN npx prisma generate
 RUN chmod +x docker-entrypoint.sh
-# Schema and seed are NOT baked into the image: the database lives on a volume
-# that would hide them. The entrypoint migrates at startup instead.
+# Migrations run at container start (docker-entrypoint.sh), once PostgreSQL is reachable.
 
 # Copy built frontend assets
 COPY --from=client-builder /app/client/dist /app/client/dist
 
 ENV PORT=5000
 ENV NODE_ENV=production
-ENV DATABASE_URL="file:./dev.db"
+# DATABASE_URL is supplied at run time (see docker-compose.yml).
 
 EXPOSE 5000
 

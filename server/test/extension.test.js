@@ -5,17 +5,12 @@
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { execSync } from 'node:child_process';
-import fs from 'node:fs';
 import http from 'node:http';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { useTestDatabase } from './helpers/testDatabase.js';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const serverRoot = path.join(__dirname, '..');
 
 process.env.NODE_ENV = 'test';
-process.env.DATABASE_URL = 'file:./test-extension.db';
+const resetTestDatabase = useTestDatabase('extension');
 process.env.JWT_SECRET = 'test-secret-'.padEnd(64, 'x');
 process.env.BCRYPT_ROUNDS = '10';
 
@@ -39,8 +34,7 @@ async function api(method, url, { token, body } = {}) {
 const as = (who) => (method, url, body) => api(method, url, { token: tokens[who], body });
 
 before(async () => {
-  for (const f of ['test-extension.db', 'test-extension.db-journal']) fs.rmSync(path.join(serverRoot, 'prisma', f), { force: true });
-  execSync('npx prisma migrate deploy', { cwd: serverRoot, env: { ...process.env }, stdio: 'pipe' });
+  resetTestDatabase();
 
   ({ default: prisma } = await import('../src/prisma.js'));
   const { default: app } = await import('../src/app.js');

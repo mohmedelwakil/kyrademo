@@ -10,8 +10,84 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
+}
+
+// ── Fixed value sets (PostgreSQL enum types) ────────────────────────────────
+// Must stay in step with the Zod lists in src/lib/taskRules.js, src/lib/domain.js
+// and src/lib/roles.js. Notification.type stays text: new kinds are added often.
+
+enum ProjectRole {
+  OWNER
+  ADMIN
+  DEVELOPER
+  VIEWER
+}
+
+enum MemberStatus {
+  ACTIVE
+  INVITED
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  REVIEW
+  DONE
+}
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum TaskType {
+  FEATURE
+  STORY
+  BUG
+  TASK
+  DOCS
+  EPIC
+}
+
+enum SprintStatus {
+  PLANNED
+  ACTIVE
+  COMPLETED
+}
+
+enum BranchStatus {
+  ACTIVE
+  MERGE_REQUESTED
+  MERGED
+  ARCHIVED
+}
+
+enum FileAction {
+  CREATED
+  UPDATED
+  MODIFIED
+}
+
+enum BlockerSeverity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum BlockerStatus {
+  OPEN
+  ACKNOWLEDGED
+  RESOLVED
+}
+
+enum ExtensionStatus {
+  CONNECTED
+  DISCONNECTED
 }
 
 model User {
@@ -27,23 +103,23 @@ model User {
 
   // Technical profile (maintained by the developer themselves)
   specialization  String?
-  experienceYears Int     @default(0)
-  availability    Int     @default(100) // percent of capacity available for sprint planning
+  experienceYears Int         @default(0)
+  availability    Int         @default(100) // percent of capacity available for sprint planning
   skills          UserSkill[]
 
-  tasks           Task[]
-  commits         Commit[]
-  comments        TaskComment[]
-  messages        ChatMessage[]
-  memberships     ProjectMember[]
-  createdProjects Project[]       @relation("ProjectCreator")
-  createdBranches Branch[]        @relation("BranchCreator")
-  fileLinks       TaskFileLink[]
-  reportedBlockers Blocker[]      @relation("BlockerReporter")
-  resolvedBlockers Blocker[]      @relation("BlockerResolver")
-  notifications   Notification[]  @relation("NotificationRecipient")
-  actedNotifications Notification[] @relation("NotificationActor")
-  extensionProjects  Project[]      @relation("ExtensionSession")
+  tasks              Task[]
+  commits            Commit[]
+  comments           TaskComment[]
+  messages           ChatMessage[]
+  memberships        ProjectMember[]
+  createdProjects    Project[]       @relation("ProjectCreator")
+  createdBranches    Branch[]        @relation("BranchCreator")
+  fileLinks          TaskFileLink[]
+  reportedBlockers   Blocker[]       @relation("BlockerReporter")
+  resolvedBlockers   Blocker[]       @relation("BlockerResolver")
+  notifications      Notification[]  @relation("NotificationRecipient")
+  actedNotifications Notification[]  @relation("NotificationActor")
+  extensionProjects  Project[]       @relation("ExtensionSession")
 
   createdAt DateTime @default(now())
 }
@@ -79,13 +155,13 @@ model Project {
   /// VS Code extension pairing. The code (KYRA-XXXX-XXXX) is pasted into the
   /// extension; on its own it grants nothing — the extension must also send a
   /// signed-in member's JWT. Regenerating it invalidates the old one.
-  connectionCode  String    @unique
+  connectionCode  String          @unique
   /// CONNECTED | DISCONNECTED
-  extensionStatus String    @default("DISCONNECTED")
+  extensionStatus ExtensionStatus @default(DISCONNECTED)
   lastSyncedAt    DateTime?
   /// The developer whose IDE session is currently linked (null when disconnected).
   connectedUserId String?
-  connectedUser   User?     @relation("ExtensionSession", fields: [connectedUserId], references: [id], onDelete: SetNull)
+  connectedUser   User?           @relation("ExtensionSession", fields: [connectedUserId], references: [id], onDelete: SetNull)
 
   tasks         Task[]
   commits       Commit[]
@@ -107,18 +183,18 @@ model Project {
 
 /// A time-boxed iteration. Only Owners/Admins may create or close one.
 model Sprint {
-  id        String    @id @default(uuid())
-  projectId String
-  project   Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  name      String
-  goal      String?
+  id          String       @id @default(uuid())
+  projectId   String
+  project     Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  name        String
+  goal        String?
   /// PLANNED | ACTIVE | COMPLETED
-  status    String    @default("PLANNED")
-  startDate DateTime?
-  endDate   DateTime?
+  status      SprintStatus @default(PLANNED)
+  startDate   DateTime?
+  endDate     DateTime?
   completedAt DateTime?
-  order     Int       @default(0)
-  tasks     Task[]
+  order       Int          @default(0)
+  tasks       Task[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -128,21 +204,21 @@ model Sprint {
 }
 
 model Task {
-  id          String    @id @default(uuid())
-  key         String    @unique
+  id          String       @id @default(uuid())
+  key         String       @unique
   title       String
   description String?
   /// TODO | IN_PROGRESS | REVIEW | DONE
-  status      String    @default("TODO")
+  status      TaskStatus   @default(TODO)
   /// LOW | MEDIUM | HIGH | URGENT
-  priority    String    @default("MEDIUM")
+  priority    TaskPriority @default(MEDIUM)
   /// FEATURE | STORY | BUG | TASK | DOCS | EPIC
-  type        String    @default("FEATURE")
+  type        TaskType     @default(FEATURE)
   /// Fibonacci scale: 0,1,2,3,5,8,13,21
-  storyPoints Int       @default(3)
+  storyPoints Int          @default(3)
   startDate   DateTime?
   dueDate     DateTime?
-  order       Int       @default(0)
+  order       Int          @default(0)
 
   projectId String
   project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
@@ -201,9 +277,9 @@ model Branch {
   forkPoint   Commit? @relation("BranchForkPoint", fields: [forkPointId], references: [id], onDelete: SetNull)
 
   /// Protected branches (the trunk) may only be merged into by Owners/Admins.
-  isProtected Boolean @default(false)
+  isProtected Boolean      @default(false)
   /// ACTIVE | MERGE_REQUESTED | MERGED | ARCHIVED
-  status      String  @default("ACTIVE")
+  status      BranchStatus @default(ACTIVE)
   mergedAt    DateTime?
 
   commits Commit[]
@@ -218,7 +294,7 @@ model Branch {
 }
 
 model Commit {
-  id String @id @default(uuid())
+  id      String @id @default(uuid())
   /// Content-addressed digest (see src/lib/commitHash.js). Immutable once written.
   hash    String @unique
   message String
@@ -267,13 +343,13 @@ model Commit {
 
 /// One file changed by a commit.
 model CommitFile {
-  id       String @id @default(uuid())
+  id       String     @id @default(uuid())
   commitId String
-  commit   Commit @relation(fields: [commitId], references: [id], onDelete: Cascade)
+  commit   Commit     @relation(fields: [commitId], references: [id], onDelete: Cascade)
   path     String
   /// CREATED | UPDATED | MODIFIED
-  action   String
-  size     Int    @default(0)
+  action   FileAction
+  size     Int        @default(0)
   /// null for commits recorded before Phase 5, which kept only file names.
   content  String?
 
@@ -331,9 +407,9 @@ model Blocker {
   title       String
   description String?
   /// LOW | MEDIUM | HIGH | CRITICAL
-  severity    String  @default("MEDIUM")
+  severity    BlockerSeverity @default(MEDIUM)
   /// OPEN | ACKNOWLEDGED | RESOLVED
-  status      String  @default("OPEN")
+  status      BlockerStatus   @default(OPEN)
 
   resolvedById String?
   resolvedBy   User?     @relation("BlockerResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
@@ -402,19 +478,19 @@ model ChatMessage {
 }
 
 model ProjectMember {
-  id        String  @id @default(uuid())
-  projectId String
-  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  userId    String?
-  user      User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
-  email     String
-  name      String?
+  id          String       @id @default(uuid())
+  projectId   String
+  project     Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  userId      String?
+  user        User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  email       String
+  name        String?
   /// Permission role: OWNER | ADMIN | DEVELOPER | VIEWER (see src/lib/roles.js)
-  role      String  @default("DEVELOPER")
+  role        ProjectRole  @default(DEVELOPER)
   /// ACTIVE | INVITED
-  status    String  @default("ACTIVE")
+  status      MemberStatus @default(ACTIVE)
   inviteToken String?
-  invitedAt   DateTime  @default(now())
+  invitedAt   DateTime     @default(now())
   joinedAt    DateTime?
 
   @@unique([projectId, email])
