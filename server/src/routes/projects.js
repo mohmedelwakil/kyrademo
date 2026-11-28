@@ -9,6 +9,7 @@ import { normalizeRole } from '../lib/roles.js';
 import { zNullableDate } from '../lib/taskRules.js';
 import { requireProject, requirePermission, fromParam } from '../middleware/project.js';
 import * as rebalance from '../services/rebalanceService.js';
+import * as extension from '../services/extensionService.js';
 
 const router = express.Router();
 
@@ -74,6 +75,14 @@ router.get('/:id/activity', member, asyncHandler(projects.activity));
 
 router.put('/:id', member, requirePermission('project:update'), validate(updateSchema), asyncHandler(projects.update));
 router.delete('/:id', member, requirePermission('project:delete'), asyncHandler(projects.remove));
+
+// VS Code extension: rotate the connection code (the old one stops working at once).
+router.post(
+  '/:id/regenerate-code',
+  member,
+  requirePermission('extension:manage'),
+  asyncHandler(async (req, res) => res.json(await extension.regenerateCode(req.projectId)))
+);
 
 // ── Members & invitations ────────────────────────────────────────────────────
 router.get('/:id/members', member, asyncHandler(projects.listMembers));

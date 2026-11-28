@@ -40,7 +40,7 @@ export function listByProject(filters, client = prisma) {
   if (assigneeId) where.assigneeId = assigneeId;
   if (sprintId !== undefined) where.sprintId = sprintId;
   if (search) {
-    where.OR = [{ title: { contains: search } }, { description: { contains: search } }, { key: { contains: search } }];
+    where.OR = ['title', 'description', 'key'].map((field) => ({ [field]: { contains: search, mode: 'insensitive' } }));
   }
   return client.task.findMany({ where, orderBy: [{ order: 'asc' }, { createdAt: 'desc' }], include: taskInclude });
 }

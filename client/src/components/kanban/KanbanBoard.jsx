@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useRef, useCallback, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { useProjectPermissions } from '../../features/auth/permissions';
 import confetti from 'canvas-confetti';
 import {
@@ -19,7 +20,6 @@ import {
   sortableKeyboardCoordinates,
 } from '@dnd-kit/sortable';
 import {
-  LayoutGroup,
   AnimatePresence,
 } from 'framer-motion';
 import {
@@ -62,12 +62,11 @@ const COLUMNS = [
 
 const COLUMN_IDS = new Set(COLUMNS.map((c) => c.id));
 
-// Drop: the held card glides into its slot and sheds its lift on the way.
-// One ease-out move, no squash or bounce; the overlay's scale is undone so the
-// card lands at exactly the size of the one it hands over to.
+// Drop: the held card glides into its slot and sheds its lift on the way
+// using YouTube Music / Material 3's crisp ease-out curve.
 const DROP_ANIMATION = {
-  duration: 220,
-  easing: 'cubic-bezier(0.23, 1, 0.32, 1)',
+  duration: 200,
+  easing: 'cubic-bezier(0.2, 0, 0, 1)',
   keyframes: ({ transform }) => [
     { transform: `translate3d(${transform.initial.x}px, ${transform.initial.y}px, 0) scale(1)` },
     { transform: `translate3d(${transform.final.x}px, ${transform.final.y}px, 0) scale(${1 / DRAG_LIFT})` }
@@ -575,43 +574,45 @@ export default function KanbanBoard() {
         <DndContext
           sensors={sensors}
           collisionDetection={kanbanCollisionDetection}
-          measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
+          measuring={{ droppable: { strategy: MeasuringStrategy.WhileDragging } }}
           onDragStart={handleDragStart}
           onDragOver={handleDragOver}
           onDragEnd={handleDragEnd}
           onDragCancel={handleDragCancel}
         >
-          <LayoutGroup id="kyra-kanban-board">
-            {/* Columns keep a readable minimum width; the board scrolls sideways rather than crushing cards. */}
-            <div className="grid flex-1 grid-cols-1 md:grid-cols-2 xl:grid-cols-[repeat(4,minmax(14rem,1fr))] gap-3.5 overflow-y-auto xl:overflow-x-auto pb-2">
-              {COLUMNS.map((col) => {
-                const columnTasks = tasksByColumn[col.id] || [];
-                const totalPoints = columnTasks.reduce((sum, t) => sum + (t.storyPoints || 0), 0);
+          {/* Columns keep a readable minimum width; the board scrolls sideways rather than crushing cards. */}
+          <div className="grid flex-1 grid-cols-1 md:grid-cols-2 xl:grid-cols-[repeat(4,minmax(14rem,1fr))] gap-3.5 overflow-y-auto xl:overflow-x-auto pb-2">
+            {COLUMNS.map((col) => {
+              const columnTasks = tasksByColumn[col.id] || [];
+              const totalPoints = columnTasks.reduce((sum, t) => sum + (t.storyPoints || 0), 0);
 
-                return (
-                  <KanbanColumn
-                    key={col.id}
-                    col={col}
-                    tasks={columnTasks}
-                    totalPoints={totalPoints}
-                    isDragOver={overColumnId === col.id && activeTaskId !== null}
-                    connectingTaskId={connectingTaskId}
-                    taskFileLinks={taskFileLinks}
-                    openBlockers={openBlockers}
-                    onToggleConnectionMode={handleToggleConnectionMode}
-                    onStartWireDrag={handleStartWireDrag}
-                    onHoverTask={hoverTask}
-                    onStatusChange={handleStatusChange}
-                    onCreateTask={canCreateTask ? openCreateTask : undefined}
-                  />
-                );
-              })}
-            </div>
-          </LayoutGroup>
+              return (
+                <KanbanColumn
+                  key={col.id}
+                  col={col}
+                  tasks={columnTasks}
+                  totalPoints={totalPoints}
+                  isDragOver={overColumnId === col.id && activeTaskId !== null}
+                  connectingTaskId={connectingTaskId}
+                  taskFileLinks={taskFileLinks}
+                  openBlockers={openBlockers}
+                  onToggleConnectionMode={handleToggleConnectionMode}
+                  onStartWireDrag={handleStartWireDrag}
+                  onHoverTask={hoverTask}
+                  onStatusChange={handleStatusChange}
+                  onCreateTask={canCreateTask ? openCreateTask : undefined}
+                />
+              );
+            })}
+          </div>
 
-          <DragOverlay dropAnimation={DROP_ANIMATION} zIndex={9999}>
-            <DragOverlayCard task={activeTask} />
-          </DragOverlay>
+          {typeof document !== 'undefined' &&
+            createPortal(
+              <DragOverlay dropAnimation={DROP_ANIMATION} zIndex={9999}>
+                <DragOverlayCard task={activeTask} />
+              </DragOverlay>,
+              document.body
+            )}
         </DndContext>
 
         {/* Right-Hand PROJECT FILES Tree */}

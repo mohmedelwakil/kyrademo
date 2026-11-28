@@ -17,6 +17,7 @@ import usersRouter from './users.js';
 import blockersRouter from './blockers.js';
 import sprintsRouter from './sprints.js';
 import notificationsRouter from './notifications.js';
+import extensionRouter from './extension.js';
 
 const router = Router();
 
@@ -34,5 +35,6 @@ router.use('/users', usersRouter);
 router.use('/blockers', blockersRouter);
 router.use('/sprints', sprintsRouter);
 router.use('/notifications', notificationsRouter);
+router.use('/extension', extensionRouter);
 
 export default router;

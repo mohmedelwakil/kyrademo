@@ -1,5 +1,4 @@
 import React, { memo } from 'react';
-import { motion } from 'framer-motion';
 import {
   CheckCircle2,
   Clock,
@@ -316,8 +315,7 @@ function TaskCard({
   }
 
   return (
-    <motion.div
-      whileTap={!isOverlay ? { scale: 0.99 } : undefined}
+    <div
       className="relative"
       onMouseEnter={() => {
         if (!isOverlay) onHoverTask?.(task.id);
@@ -370,7 +368,7 @@ function TaskCard({
           title="Drag cyan connector curve to any file in Project Files"
         />
       )}
-    </motion.div>
+    </div>
   );
 }
 

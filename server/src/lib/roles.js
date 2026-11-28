@@ -76,7 +76,10 @@ export const PERMISSIONS = Object.freeze({
   'chat:post': ALL_ROLES,
   'ai:use': CONTRIBUTOR_ROLES,
   'ai:approve': ADMIN_ROLES,
-  'analytics:view': ALL_ROLES
+  'analytics:view': ALL_ROLES,
+  // VS Code extension: contributors link their IDE; only the Owner rotates the code.
+  'extension:connect': CONTRIBUTOR_ROLES,
+  'extension:manage': Object.freeze([ROLES.OWNER])
 });
 
 /**

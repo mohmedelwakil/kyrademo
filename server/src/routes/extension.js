@@ -1,0 +1,51 @@
+/**
+ * Kyra — VS Code extension endpoints (mounted at /api/extension, behind requireAuth).
+ *
+ * Every call sends { connectionCode } in the body plus the developer's Kyra JWT
+ * as `Authorization: Bearer …`. Identity comes from the JWT only; a userId in
+ * the body is ignored, as everywhere else in the API.
+ */
+import express from 'express';
+import rateLimit from 'express-rate-limit';
+import { z } from 'zod';
+import { config } from '../config/index.js';
+import { asyncHandler, validate } from '../lib/http.js';
+import { requireProject, requirePermission, fromConnectionCode } from '../middleware/project.js';
+import * as extension from '../services/extensionService.js';
+
+const router = express.Router();
+
+// Codes are 40-bit and need a member's JWT anyway; this just stops guessing loops.
+const codeLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: config.isProduction ? 60 : 1000,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { error: 'Too many connection attempts. Please try again in a few minutes.' }
+});
+
+const codeBody = z.object({ connectionCode: z.string().trim().min(8).max(40) }).passthrough();
+const byCode = [codeLimiter, validate(codeBody), requireProject(fromConnectionCode())];
+
+router.post(
+  '/connect',
+  ...byCode,
+  requirePermission('extension:connect'),
+  asyncHandler(async (req, res) => res.json(await extension.connect(req.actor, req.projectId)))
+);
+
+router.post(
+  '/heartbeat',
+  ...byCode,
+  requirePermission('extension:connect'),
+  asyncHandler(async (req, res) => res.json(await extension.heartbeat(req.actor, req.projectId)))
+);
+
+// Any member may call it; the service allows only the linked developer or the Owner.
+router.post(
+  '/disconnect',
+  ...byCode,
+  asyncHandler(async (req, res) => res.json(await extension.disconnect(req.actor, req.projectId)))
+);
+
+export default router;

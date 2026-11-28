@@ -1,8 +1,6 @@
 import React, { memo } from 'react';
-import { SPRING } from '../../lib/motion';
 import { useDroppable } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
-import { motion } from 'framer-motion';
 import { Plus } from 'lucide-react';
 import SortableTaskCard from './SortableTaskCard';
 
@@ -33,10 +31,8 @@ function KanbanColumn({
   const taskIds = tasks.map((t) => t.id);
 
   return (
-    <motion.div
-      layout="position"
-      transition={SPRING}
-      className={`glass-column relative flex flex-col rounded-2xl overflow-hidden ${
+    <div
+      className={`glass-column relative flex flex-col rounded-2xl overflow-hidden transition-colors duration-150 ${
         isDragOver ? 'kanban-column-drop-active' : ''
       }`}
     >
@@ -68,18 +64,13 @@ function KanbanColumn({
       </div>
 
       {/* Scrollable Droppable Task List */}
-      <motion.div
+      <div
         ref={setNodeRef}
-        layoutScroll
         className="relative z-10 flex-1 p-3 overflow-y-auto min-h-[300px]"
       >
         <SortableContext items={taskIds} strategy={verticalListSortingStrategy}>
           {tasks.length === 0 ? (
-            <motion.div
-              layout
-              initial={{ opacity: 0.6, scale: 0.98 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={SPRING}
+            <div
               className={`glass-subpanel flex h-36 flex-col items-center justify-center rounded-xl border-dashed p-4 text-center transition-colors ${
                 isDragOver ? 'border-kyra-400/70 dark:border-sky-400/60' : ''
               }`}
@@ -88,7 +79,7 @@ function KanbanColumn({
               <p className="text-[10px] text-slate-600 dark:text-zinc-400 mt-1">
                 {isDragOver ? 'Release to drop here' : 'Drag cards here or click + to create'}
               </p>
-            </motion.div>
+            </div>
           ) : (
             tasks.map((task) => (
               <SortableTaskCard
@@ -105,8 +96,8 @@ function KanbanColumn({
             ))
           )}
         </SortableContext>
-      </motion.div>
-    </motion.div>
+      </div>
+    </div>
   );
 }
 
