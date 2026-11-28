@@ -1,9 +1,13 @@
 import React, { memo } from 'react';
 import { useSortable } from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
 import { useProjectPermissions } from '../../features/auth/permissions';
-import { motion } from 'framer-motion';
-import { SPRING } from '../../lib/motion';
 import TaskCard from './TaskCard';
+
+const SORTABLE_TRANSITION = {
+  duration: 200,
+  easing: 'cubic-bezier(0.2, 0, 0, 1)',
+};
 
 function SortableTaskCard({
   task,
@@ -21,6 +25,8 @@ function SortableTaskCard({
     attributes,
     listeners,
     setNodeRef,
+    transform,
+    transition,
     isDragging,
   } = useSortable({
     id: task.id,
@@ -28,35 +34,36 @@ function SortableTaskCard({
       type: 'Task',
       task,
     },
+    transition: SORTABLE_TRANSITION,
     // Only the assignee (or a project admin) can move a card between columns.
     disabled: !canMove,
   });
 
+  const style = {
+    transform: CSS.Translate.toString(transform),
+    transition,
+  };
+
   return (
-    <motion.div
-      layout="position"
-      transition={SPRING}
-      className="relative"
+    <div
+      ref={setNodeRef}
+      style={style}
+      {...attributes}
+      {...listeners}
+      className="relative touch-none focus:outline-none will-change-transform"
     >
-      <div
-        ref={setNodeRef}
-        {...attributes}
-        {...listeners}
-        className="touch-none focus:outline-none"
-      >
-        <TaskCard
-          task={task}
-          onStatusChange={canMove ? onStatusChange : undefined}
-          isDragging={isDragging}
-          isConnecting={isConnecting}
-          linkedFilesCount={linkedFilesCount}
-          blockerCount={blockerCount}
-          onToggleConnectionMode={onToggleConnectionMode}
-          onStartWireDrag={onStartWireDrag}
-          onHoverTask={onHoverTask}
-        />
-      </div>
-    </motion.div>
+      <TaskCard
+        task={task}
+        onStatusChange={canMove ? onStatusChange : undefined}
+        isDragging={isDragging}
+        isConnecting={isConnecting}
+        linkedFilesCount={linkedFilesCount}
+        blockerCount={blockerCount}
+        onToggleConnectionMode={onToggleConnectionMode}
+        onStartWireDrag={onStartWireDrag}
+        onHoverTask={onHoverTask}
+      />
+    </div>
   );
 }
 

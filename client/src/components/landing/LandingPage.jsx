@@ -1,705 +1,438 @@
-import React, { useState, useRef } from 'react';
-import { KyraMark, KyraWordmark } from '../common/KyraLogo';
+import React, { useRef, useState } from 'react';
 import {
-  Sparkles,
-  ArrowRight,
-  Zap,
-  FolderGit2,
-  Cpu,
-  CheckCircle2,
-  Layers,
-  Terminal,
-  Bot,
-  GitBranch,
-  Check,
-  ChevronRight,
-  TrendingUp,
-  Network,
-  GitFork,
-  FolderTree,
-  Palette,
-  FileCode,
-  Download,
-  MousePointerClick
-} from 'lucide-react';
-import { useAuth } from '../../context/AuthContext';
+  AnimatePresence,
+  motion,
+  useMotionValue,
+  useReducedMotion,
+  useScroll,
+  useSpring,
+  useTransform
+} from 'framer-motion';
+import { ArrowRight, GitBranch, GitMerge, GitPullRequest, KanbanSquare, ListChecks, Plus, Sparkles, Workflow } from 'lucide-react';
+import { KyraMark, KyraWordmark } from '../common/KyraLogo';
 import ThemeSwitcher from '../common/ThemeSwitcher';
+import { useAuth } from '../../context/AuthContext';
+import { ENTER, SPRING } from '../../lib/motion';
 
+/*
+ * Motion on this page (marketing only; the app itself stays calm):
+ *  - pour:    elements drop in from above on a soft spring, staggered, and replay
+ *             each time they scroll back into view
+ *  - scroll:  the product stage flattens from a 3D tilt as it arrives, the hero
+ *             glow and the floating event chips drift at different speeds (depth),
+ *             the statement band lights up word by word
+ *  - pointer: the product stage leans a few degrees toward a mouse pointer
+ * Everything animates transform/opacity only. With "reduce motion" on, scroll and
+ * pointer movement are switched off and entrances become fades (MotionConfig).
+ */
 
-function Gyroscope3D() {
+/** The pour: a short drop from above that settles with a slight give. */
+const POUR = { type: 'spring', duration: 0.8, bounce: 0.18 };
+const IN_VIEW = { once: false, amount: 0.3 };
+// Elements that move every scroll frame skip backdrop blur: re-blurring the page behind
+// a moving layer each frame is the expensive part, and here it only covers a soft glow.
+const NO_BLUR = { backdropFilter: 'none', WebkitBackdropFilter: 'none' };
+
+// Real screenshots of the app (client/public/landing), 1427×732.
+const PREVIEWS = [
+  { id: 'board', label: 'Board', Icon: KanbanSquare, src: '/landing/board.png', alt: 'Kanban board with To do, In progress, Review and Done columns beside the project files panel' },
+  { id: 'tree', label: 'Control Tree', Icon: GitBranch, src: '/landing/control-tree.png', alt: 'Control Tree showing the main branch and two feature branches forking from it' },
+  { id: 'sprints', label: 'Sprints', Icon: ListChecks, src: '/landing/sprints.png', alt: 'Sprint planning view with the active sprint above the backlog' }
+];
+
+// What happens in Kyra while you work, floating at different depths around the preview.
+const EVENTS = [
+  { Icon: GitPullRequest, title: 'PULSE-117 moved to Review', note: 'Merge requested on its branch', place: 'left-0 top-[14%] -translate-x-[38%]', depth: 1 },
+  { Icon: GitMerge, title: 'feature/rsvp merged', note: '2 tasks moved to Done', place: 'right-0 top-[42%] translate-x-[34%]', depth: 1.8 },
+  { Icon: Sparkles, title: '3 AI tasks to review', note: 'Nothing is saved until you approve', place: 'left-[6%] bottom-0 translate-y-[40%]', depth: 0.6 }
+];
+
+const STEPS = [
+  {
+    label: 'Board',
+    title: 'Cards follow the code',
+    body: 'Commit on a task’s branch and its card moves to In progress. Ask for a merge and it moves to Review. Merge, and it is done. Nobody drags a card to report what git already knows.',
+    src: '/landing/board.png',
+    focus: '35% 40%'
+  },
+  {
+    label: 'Control Tree',
+    title: 'Main stays clean',
+    body: 'Developers branch, admins merge. Every conflict is laid out side by side, and the person merging decides what stays.',
+    src: '/landing/control-tree.png',
+    focus: '62% 45%'
+  },
+  {
+    label: 'AI, with you in charge',
+    title: 'AI drafts. You decide.',
+    body: 'Feature breakdowns, workload rebalancing and merged files arrive as proposals. Nothing is saved until someone approves it, and keys and passwords are stripped before a prompt leaves the server.',
+    src: '/landing/sprints.png',
+    focus: '60% 20%'
+  }
+];
+
+const QUESTIONS = [
+  ['Is Kyra free to use?', 'Yes. It is open source, and you can run it on your own machine with Node or Docker.'],
+  ['Which AI does it use?', 'Ollama running locally, or Google Gemini with your own API key. You choose in Settings, and everything else works without AI.'],
+  ['Can I bring an existing project?', 'Yes. Open a folder from File → Open Folder and its files appear in the repository and in the board’s file panel.'],
+  ['Who can change what?', 'Each project has Owners, Admins, Developers and Viewers. Only Owners and Admins change main or approve AI suggestions; Viewers can read everything and change nothing.'],
+  ['Does my code leave my machine?', 'Not with Ollama. With Gemini, prompts go to Google after API keys, tokens and passwords have been removed.']
+];
+
+const STATEMENT =
+  'Most teams track work in one tool, write code in a second and ask AI in a third. Kyra is one place where all three know about each other.';
+
+/** Drops its children in from above when scrolled into view, every time. */
+function Pour({ as = 'div', delay = 0, distance = 36, className = '', children, ...rest }) {
+  const Tag = motion[as];
   return (
-    <div className="relative w-16 h-16 sm:w-20 sm:h-20 perspective-container preserve-3d animate-spin-3d">
-      <div className="absolute inset-0 rounded-full border-2 border-kyra-500/60 dark:border-sky-400/50 shadow-[0_0_20px_rgba(46,120,210,0.25)] [transform:rotateX(60deg)_rotateY(20deg)]" />
-      <div className="absolute inset-1.5 rounded-full border-2 border-sky-400/70 shadow-[0_0_20px_rgba(56,189,248,0.25)] [transform:rotateX(-45deg)_rotateY(45deg)]" />
-      <div className="absolute inset-3 rounded-full bg-gradient-to-tr from-kyra-600 via-sky-400 to-kyra-200 opacity-85 blur-[1px] animate-pulse" />
-      <div className="absolute inset-4 rounded-xl glass-subpanel [transform:rotateZ(45deg)]" />
+    <Tag
+      initial={{ opacity: 0, y: -distance }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={IN_VIEW}
+      transition={{ ...POUR, delay }}
+      className={className}
+      {...rest}
+    >
+      {children}
+    </Tag>
+  );
+}
+
+/** Headline that pours in word by word, each word tipping forward in 3D as it lands. */
+function PourHeadline({ lines }) {
+  let i = 0;
+  return (
+    <h1 className="mt-7 font-display text-[2.25rem] font-extrabold leading-[1.04] tracking-tight [perspective:800px] sm:text-5xl md:text-[3.25rem] lg:text-[3.5rem]">
+      {lines.map((line) => (
+        <span key={line} className="block sm:whitespace-nowrap">
+          {line.split(' ').map((word, w) => (
+            <React.Fragment key={word + i}>
+            {w > 0 && ' ' /* real spaces, so the heading reads as words */}
+            <motion.span
+              initial={{ opacity: 0, y: -56, rotateX: -55 }}
+              animate={{ opacity: 1, y: 0, rotateX: 0 }}
+              transition={{ ...POUR, delay: 0.08 + i++ * 0.07 }}
+              className="inline-block origin-bottom"
+            >
+              {word}
+            </motion.span>
+            </React.Fragment>
+          ))}{' '}
+        </span>
+      ))}
+    </h1>
+  );
+}
+
+/** One word of the statement band: dim until the scroll reaches it. */
+function Word({ progress, range, children }) {
+  const opacity = useTransform(progress, range, [0.16, 1]);
+  return (
+    <>
+      <motion.span style={{ opacity }} className="inline-block">
+        {children}
+      </motion.span>{' '}
+    </>
+  );
+}
+
+function Statement() {
+  const ref = useRef(null);
+  const { scrollYProgress } = useScroll({ target: ref, offset: ['start 0.85', 'end 0.5'] });
+  const words = STATEMENT.split(' ');
+  return (
+    <section className="mx-auto max-w-4xl px-5 pt-36 text-center">
+      <p ref={ref} className="font-display text-2xl font-bold leading-snug tracking-tight sm:text-4xl">
+        {words.map((w, i) => (
+          <Word key={i} progress={scrollYProgress} range={[i / words.length, (i + 1) / words.length]}>
+            {w}
+          </Word>
+        ))}
+      </p>
+    </section>
+  );
+}
+
+/** A floating event chip: pours in, then drifts with scroll at its own depth. */
+function EventChip({ event, progress, index }) {
+  const reduce = useReducedMotion();
+  const drift = reduce ? 0 : 90 * event.depth;
+  const y = useTransform(progress, [0, 1], [drift, -drift]);
+  return (
+    <motion.div style={{ y }} className={`absolute z-10 hidden lg:block ${event.place}`}>
+      <Pour delay={0.35 + index * 0.12} distance={60} style={NO_BLUR} className="glass-dropdown flex items-center gap-3 !rounded-2xl px-4 py-3 shadow-[0_24px_50px_-20px_rgba(15,42,82,0.45)]">
+        <span className="glass-badge flex h-9 w-9 shrink-0 items-center justify-center rounded-xl">
+          <event.Icon className="h-4 w-4" aria-hidden="true" />
+        </span>
+        <span className="text-left">
+          <span className="block text-sm font-semibold">{event.title}</span>
+          <span className="block text-xs text-slate-600 dark:text-zinc-400">{event.note}</span>
+        </span>
+      </Pour>
+    </motion.div>
+  );
+}
+
+/** The product preview on a 3D stage: tilted back as it arrives, flat in view, leaning toward the pointer. */
+function PreviewStage({ preview }) {
+  const ref = useRef(null);
+  const reduce = useReducedMotion();
+  const { scrollYProgress: arrive } = useScroll({ target: ref, offset: ['start end', 'center center'] });
+  const { scrollYProgress: pass } = useScroll({ target: ref, offset: ['start end', 'end start'] });
+  const tiltBack = useTransform(arrive, [0, 1], reduce ? [0, 0] : [24, 0]);
+  const scale = useTransform(arrive, [0, 1], reduce ? [1, 1] : [0.88, 1]);
+
+  const pointerX = useMotionValue(0);
+  const pointerY = useMotionValue(0);
+  const leanY = useSpring(pointerX, { stiffness: 140, damping: 22 });
+  const leanX = useSpring(pointerY, { stiffness: 140, damping: 22 });
+  const rotateX = useTransform([tiltBack, leanX], ([a, b]) => a + b);
+
+  const onPointerMove = (e) => {
+    if (reduce || e.pointerType !== 'mouse') return;
+    const r = ref.current.getBoundingClientRect();
+    pointerX.set(((e.clientX - r.left) / r.width - 0.5) * 6);
+    pointerY.set(-((e.clientY - r.top) / r.height - 0.5) * 4);
+  };
+  const onPointerLeave = () => {
+    pointerX.set(0);
+    pointerY.set(0);
+  };
+
+  return (
+    <div ref={ref} onPointerMove={onPointerMove} onPointerLeave={onPointerLeave} className="relative mt-8 [perspective:1600px]">
+      <motion.div style={{ rotateX, rotateY: leanY, scale, ...NO_BLUR }} className="glass-panel origin-[50%_80%] rounded-[28px] p-2 will-change-transform sm:p-3">
+        <div className="relative aspect-[1427/732] overflow-hidden rounded-[20px]">
+          <AnimatePresence initial={false}>
+            <motion.img
+              key={preview.id}
+              src={preview.src}
+              alt={preview.alt}
+              width={1427}
+              height={732}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={ENTER}
+              className="absolute inset-0 h-full w-full object-cover object-top"
+            />
+          </AnimatePresence>
+        </div>
+      </motion.div>
+      {EVENTS.map((event, i) => (
+        <EventChip key={event.title} event={event} progress={pass} index={i} />
+      ))}
     </div>
+  );
+}
+
+/** A "how it works" card: pours in, and its screenshot turns in 3D as it passes through the viewport. */
+function StepCard({ step, flip }) {
+  const ref = useRef(null);
+  const reduce = useReducedMotion();
+  const { scrollYProgress } = useScroll({ target: ref, offset: ['start end', 'end start'] });
+  const side = flip ? -1 : 1;
+  const rotateY = useTransform(scrollYProgress, [0, 0.5, 1], reduce ? [0, 0, 0] : [14 * side, 0, -8 * side]);
+  const y = useTransform(scrollYProgress, [0, 1], reduce ? [0, 0] : [36, -36]);
+  return (
+    <Pour as="article" distance={48} className="glass-card-surface grid overflow-hidden rounded-[28px] md:grid-cols-2">
+      <div ref={ref} className={`landing-panel p-6 [perspective:1200px] sm:p-8 ${flip ? 'md:order-2' : ''}`}>
+        <motion.img
+          src={step.src}
+          alt=""
+          loading="lazy"
+          width={1427}
+          height={732}
+          style={{ objectPosition: step.focus, rotateY, y }}
+          className="aspect-[4/3] w-full rounded-2xl border border-white/60 object-cover shadow-[0_24px_50px_-20px_rgba(15,42,82,0.4)] will-change-transform dark:border-white/10"
+        />
+      </div>
+      <div className="flex flex-col justify-center p-7 sm:p-10">
+        <span className="text-sm font-semibold text-kyra-700 dark:text-cyan-300">{step.label}</span>
+        <h3 className="mt-2 font-display text-2xl font-bold tracking-tight sm:text-3xl">{step.title}</h3>
+        <p className="mt-4 max-w-md text-[15px] leading-relaxed text-slate-700 dark:text-zinc-300">{step.body}</p>
+      </div>
+    </Pour>
   );
 }
 
 export default function LandingPage() {
   const { openAuthModal } = useAuth();
-  const [activeFeatureTab, setActiveFeatureTab] = useState('kanban');
+  const reduce = useReducedMotion();
+  const [preview, setPreview] = useState(PREVIEWS[0]);
+  const start = () => openAuthModal('register');
+  const signIn = () => openAuthModal('login');
 
-  const heroRef = useRef(null);
-  const [tilt, setTilt] = useState({ rx: 4, ry: -4, glareX: 50, glareY: 50 });
-
-  const handleMouseMove = (e) => {
-    if (!heroRef.current) return;
-    const rect = heroRef.current.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
-    const cx = rect.width / 2;
-    const cy = rect.height / 2;
-
-    const rx = ((y - cy) / cy) * -8;
-    const ry = ((x - cx) / cx) * 8;
-    const glareX = (x / rect.width) * 100;
-    const glareY = (y / rect.height) * 100;
-
-    setTilt({ rx, ry, glareX, glareY });
-  };
-
-  const handleMouseLeave = () => {
-    setTilt({ rx: 3, ry: -3, glareX: 50, glareY: 50 });
-  };
+  // The hero glow sinks slower than the page scrolls: the first depth cue.
+  const { scrollY } = useScroll();
+  const glowY = useTransform(scrollY, [0, 900], reduce ? [0, 0] : [0, 260]);
 
   return (
-    <div className="min-h-screen bg-[var(--ice-bg)] text-slate-900 dark:text-zinc-100 font-sans selection:bg-kyra-500/20 relative overflow-x-hidden transition-colors duration-300">
-      {/* ── Top Header (Frosted Glass Shell) ── */}
-      <header className="sticky top-0 z-50 px-4 pt-3.5">
-        <div className="glass-shell max-w-7xl mx-auto px-5 h-14 rounded-2xl flex items-center justify-between">
-          <div className="flex items-center gap-2.5 cursor-pointer" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>
-            <KyraMark size={28} />
-            <div className="flex items-center gap-2">
-              <KyraWordmark className="text-lg" />
-              <span className="glass-badge hidden sm:inline-block text-[10px] font-mono px-2 py-0.5 rounded-full font-semibold">
-                Workspace 2.0
-              </span>
-            </div>
+    <div className="relative min-h-screen overflow-x-clip bg-[var(--ice-bg)] text-slate-900 dark:text-zinc-100">
+      <motion.div style={{ y: glowY }} className="landing-glow pointer-events-none absolute inset-x-0 top-0 h-[960px]" aria-hidden="true" />
+
+      {/* Floating glass nav */}
+      <header className="fixed inset-x-0 top-4 z-40 px-4">
+        <motion.nav
+          initial={{ opacity: 0, y: -24 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={POUR}
+          className="glass-shell mx-auto flex max-w-4xl items-center justify-between gap-3 rounded-full py-2 pl-4 pr-2"
+          aria-label="Main"
+        >
+          <a href="#top" className="flex items-center gap-2">
+            <KyraMark size={26} />
+            <KyraWordmark className="text-base" />
+          </a>
+          <div className="hidden items-center gap-6 text-sm font-medium text-slate-700 dark:text-zinc-300 md:flex">
+            <a href="#how" className="hover:text-slate-900 dark:hover:text-white">How it works</a>
+            <a href="#faq" className="hover:text-slate-900 dark:hover:text-white">Questions</a>
           </div>
-
-          <nav className="hidden md:flex items-center gap-7 text-xs font-semibold text-slate-700 dark:text-zinc-300">
-            <a href="#workflow" className="hover:text-slate-900 dark:hover:text-white transition-colors">Agile Workflow</a>
-            <a href="#workflow" onClick={() => setActiveFeatureTab('git')} className="hover:text-slate-900 dark:hover:text-white transition-colors">Git Explorer</a>
-            <a href="#workflow" onClick={() => setActiveFeatureTab('ai')} className="hover:text-slate-900 dark:hover:text-white transition-colors">Dual AI Engine</a>
-            <a href="#architecture" className="hover:text-slate-900 dark:hover:text-white transition-colors">Architecture</a>
-          </nav>
-
-          <div className="flex items-center gap-2.5">
-            <ThemeSwitcher />
-            <button
-              onClick={() => openAuthModal('login')}
-              className="glass-control text-xs font-semibold px-3.5 py-1.5 rounded-xl"
-            >
-              Sign In
+          <div className="flex items-center gap-1.5">
+            <div className="hidden sm:block"><ThemeSwitcher /></div>
+            <button onClick={signIn} className="rounded-full px-3 py-2 text-sm font-semibold text-slate-700 hover:text-slate-900 dark:text-zinc-300 dark:hover:text-white">
+              Sign in
             </button>
-            <button
-              onClick={() => openAuthModal('register')}
-              className="app-btn-primary rounded-xl px-4 py-1.5 text-xs"
-            >
-              <span>Get Started</span>
-              <ArrowRight className="h-3.5 w-3.5" />
+            <button onClick={start} className="app-btn-primary rounded-full px-4 py-2 text-sm">
+              Get started
             </button>
           </div>
-        </div>
+        </motion.nav>
       </header>
 
-      <main className="relative z-10">
-        {/* ── Hero Section ── */}
-        <section className="pt-14 pb-10 px-6 max-w-7xl mx-auto text-center">
-          <div className="glass-control inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs mb-6">
-            <span className="flex h-2 w-2 rounded-full bg-sky-500 animate-pulse" />
-            <span className="font-bold text-slate-900 dark:text-zinc-100">kyraAI 2.0</span>
-            <span className="text-slate-500 dark:text-zinc-400">•</span>
-            <span className="text-kyra-800 dark:text-sky-300 font-semibold">Agile Kanban · Git Sync · Dual AI</span>
-          </div>
-
-          <h1 className="font-display text-3xl sm:text-5xl md:text-[3.25rem] font-extrabold tracking-tight leading-[1.15] text-slate-900 dark:text-zinc-100 max-w-4xl mx-auto mb-5">
-            Orchestrate sprints, code, and local AI in{' '}
-            <span className="bg-clip-text text-transparent bg-gradient-to-r from-kyra-800 via-kyra-600 to-sky-500 dark:from-sky-300 dark:via-kyra-300 dark:to-white">
-              one frosted glass stream.
-            </span>
-          </h1>
-
-          <p className="text-sm sm:text-base md:text-lg text-slate-700 dark:text-zinc-400 max-w-2xl mx-auto leading-relaxed mb-8">
-            Stop switching tabs between Jira, GitHub, and AI assistants. kyraAI connects Kanban task delivery,
-            built-in repository exploration, and native Ollama & Gemini intelligence in a fluid glass workspace.
-          </p>
-
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-3.5 max-w-xl mx-auto mb-10">
-            <button
-              onClick={() => openAuthModal('register')}
-              className="app-btn-primary w-full sm:w-auto px-6 py-3 rounded-xl text-xs sm:text-sm"
-            >
-              <span>Launch Workspace Free</span>
-              <ArrowRight className="h-4 w-4" />
-            </button>
-            <button
-              onClick={() => openAuthModal('login')}
-              className="app-btn-secondary w-full sm:w-auto px-5 py-3 rounded-xl text-xs sm:text-sm"
-            >
-              <span>Explore Demo Account</span>
-            </button>
-            <a
-              href="/kyraAI_System_Analysis_and_Requirements_Report.pdf"
-              download="kyraAI_System_Analysis_and_Requirements_Report.pdf"
-              className="glass-control flex items-center justify-center gap-2 w-full sm:w-auto px-5 py-3 rounded-xl text-xs sm:text-sm font-semibold hover:text-cyan-600 dark:hover:text-cyan-300 transition-colors shadow-[0_0_15px_rgba(34,211,238,0.1)]"
-            >
-              <Download className="h-4 w-4 text-cyan-600 dark:text-cyan-300" />
-              <span>Specs Report (PDF)</span>
-            </a>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-center gap-4 sm:gap-8 text-xs text-slate-700 dark:text-zinc-300 font-medium">
-            <span className="flex items-center gap-1.5">
-              <CheckCircle2 className="h-3.5 w-3.5 text-kyra-700 dark:text-sky-400" />
-              100% Free & Open Source
-            </span>
-            <span className="flex items-center gap-1.5">
-              <Cpu className="h-3.5 w-3.5 text-kyra-700 dark:text-sky-400" />
-              Ollama Local (`llama3.2`)
-            </span>
-            <span className="flex items-center gap-1.5">
-              <Sparkles className="h-3.5 w-3.5 text-kyra-700 dark:text-sky-400" />
-              Google Gemini 2.5 Flash
-            </span>
-          </div>
-        </section>
-
-        {/* ── 3D Interactive Frosted Workspace Mockup ── */}
-        <section className="px-6 py-6 max-w-6xl mx-auto perspective-container">
-          <div
-            ref={heroRef}
-            onMouseMove={handleMouseMove}
-            onMouseLeave={handleMouseLeave}
-            className="relative preserve-3d transition-transform duration-200 ease-out cursor-default"
-            style={{
-              transform: `rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg)`,
-              transformStyle: 'preserve-3d'
-            }}
+      <main id="top" className="relative">
+        {/* Hero: everything pours in from above, in reading order */}
+        <section className="mx-auto max-w-5xl px-5 pt-36 text-center sm:pt-44">
+          <motion.a
+            href="#how"
+            initial={{ opacity: 0, y: -28 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={POUR}
+            className="glass-control inline-flex items-center gap-2 rounded-full py-1 pl-1 pr-3 text-xs font-medium"
           >
-            {/* 3D Floating Badge 1 */}
-            <div
-              className="glass-modal absolute -top-7 -left-3 sm:-left-6 z-30 hidden sm:flex items-center gap-3 rounded-2xl p-3.5 animate-float pointer-events-none"
-              style={{ transform: 'translateZ(50px)' }}
-            >
-              <div className="glass-badge h-9 w-9 rounded-xl flex items-center justify-center">
-                <TrendingUp className="h-4 w-4" />
-              </div>
-              <div className="text-left">
-                <p className="text-[10px] uppercase tracking-wider text-slate-600 dark:text-zinc-400 font-bold">Active Sprint</p>
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-extrabold text-slate-900 dark:text-zinc-100">84% Delivered</span>
-                  <span className="text-[10px] text-kyra-800 dark:text-sky-300 font-mono font-bold">+12 pts ahead</span>
-                </div>
-                <div className="glass-track w-24 h-1.5 rounded-full overflow-hidden mt-1">
-                  <div className="bg-gradient-to-r from-kyra-700 to-sky-400 h-full w-[84%]" />
-                </div>
-              </div>
+            <span className="rounded-full bg-kyra-700 px-2 py-0.5 font-semibold text-white dark:bg-cyan-700">New</span>
+            AI merge proposals, approved by people
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </motion.a>
+          <PourHeadline lines={['Your board moves', 'when your code does.']} />
+          <motion.p
+            initial={{ opacity: 0, y: -24 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ ...POUR, delay: 0.55 }}
+            className="mx-auto mt-6 max-w-xl text-base leading-relaxed text-slate-700 dark:text-zinc-300 sm:text-lg"
+          >
+            Kyra ties every task to the branch and commits that finish it. The board updates itself, merges get a proper
+            review, and AI drafts the busywork for you to approve. Built for student and startup teams.
+          </motion.p>
+          <motion.div
+            initial={{ opacity: 0, y: -24 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ ...POUR, delay: 0.65 }}
+            className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row"
+          >
+            <button onClick={start} className="app-btn-primary w-full rounded-full px-6 py-3 text-sm sm:w-auto">
+              Start a project
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </button>
+            <button onClick={signIn} className="app-btn-secondary w-full rounded-full px-6 py-3 text-sm sm:w-auto">
+              Try the demo
+            </button>
+          </motion.div>
+        </section>
+
+        {/* Product preview on a 3D stage */}
+        <section className="mx-auto mt-16 max-w-6xl px-4 sm:px-6" aria-label="Product preview">
+          <Pour delay={0.75} className="flex justify-center">
+            <div className="glass-shell inline-flex gap-1 rounded-full p-1" role="tablist" aria-label="Choose a view">
+              {PREVIEWS.map((p) => {
+                const active = preview.id === p.id;
+                return (
+                  <button
+                    key={p.id}
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setPreview(p)}
+                    className={`relative flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-2 text-xs font-semibold sm:px-4 sm:text-sm ${active ? 'text-[var(--active-text)]' : 'text-slate-700 hover:text-slate-900 dark:text-zinc-300 dark:hover:text-white'}`}
+                  >
+                    {active && <motion.span layoutId="landing-tab" transition={SPRING} className="glass-active absolute inset-0 rounded-full" aria-hidden="true" />}
+                    <p.Icon className="relative h-4 w-4" aria-hidden="true" />
+                    <span className="relative">{p.label}</span>
+                  </button>
+                );
+              })}
             </div>
+          </Pour>
+          <PreviewStage preview={preview} />
+        </section>
 
-            {/* 3D Floating Badge 2 */}
-            <div
-              className="glass-modal absolute -top-8 -right-3 sm:-right-6 z-30 hidden sm:flex items-center gap-3 rounded-2xl p-3.5 animate-float-alt pointer-events-none"
-              style={{ transform: 'translateZ(60px)' }}
-            >
-              <div className="glass-badge h-9 w-9 rounded-xl flex items-center justify-center">
-                <Bot className="h-4 w-4" />
-              </div>
-              <div className="text-left">
-                <div className="flex items-center gap-1.5">
-                  <span className="h-1.5 w-1.5 rounded-full bg-sky-500 animate-pulse" />
-                  <p className="text-[10px] uppercase tracking-wider text-kyra-800 dark:text-sky-300 font-bold">Ollama + Gemini</p>
-                </div>
-                <p className="text-xs font-mono font-bold text-slate-900 dark:text-zinc-100">llama3.2 · 46 tok/s</p>
-                <p className="text-[10px] text-slate-600 dark:text-zinc-400">Dual AI Engine Ready</p>
-              </div>
-            </div>
+        <Statement />
 
-            {/* 3D Floating Badge 3 */}
-            <div
-              className="glass-modal absolute -bottom-5 -right-2 sm:-right-5 z-30 hidden md:flex items-center gap-2.5 rounded-xl px-3.5 py-2.5 animate-float-slow-alt pointer-events-none"
-              style={{ transform: 'translateZ(40px)' }}
-            >
-              <GitBranch className="h-4 w-4 text-kyra-700 dark:text-sky-400" />
-              <div className="text-left text-[11px]">
-                <span className="text-slate-600 dark:text-zinc-400">Commit merged: </span>
-                <span className="text-slate-900 dark:text-zinc-100 font-mono font-bold">auto-resolved KYRA-102</span>
-              </div>
-            </div>
-
-            {/* Main Workspace Glass Window */}
-            <div className="glass-panel rounded-[2rem] p-3 sm:p-4 relative overflow-hidden">
-              <div
-                className="absolute inset-0 pointer-events-none rounded-[2rem] transition-opacity duration-300"
-                style={{
-                  background: `radial-gradient(600px circle at ${tilt.glareX}% ${tilt.glareY}%, var(--glare-color), transparent 60%)`
-                }}
-              />
-
-              <div className="glass-shell rounded-[1.5rem] overflow-hidden">
-                <div className="glass-column-header h-11 px-5 flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <div className="h-2.5 w-2.5 rounded-full bg-kyra-700/60 dark:bg-zinc-600" />
-                    <div className="h-2.5 w-2.5 rounded-full bg-kyra-500/60 dark:bg-zinc-500" />
-                    <div className="h-2.5 w-2.5 rounded-full bg-sky-400/80 dark:bg-sky-400/70" />
-                    <span className="ml-3 font-mono text-xs text-slate-700 dark:text-zinc-300 flex items-center gap-1.5 font-medium">
-                      <FolderGit2 className="h-3.5 w-3.5 text-kyra-700 dark:text-sky-400" />
-                      kyraAI / smart-campus-ai
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-3">
-                    <span className="glass-badge text-[11px] font-mono px-2.5 py-0.5 rounded-full font-semibold flex items-center gap-1.5">
-                      <span className="h-1.5 w-1.5 rounded-full bg-sky-500 animate-pulse" />
-                      Local Ollama + Gemini Ready
-                    </span>
-                  </div>
-                </div>
-
-                <div className="border-b glass-divider px-5 py-2.5 glass-subpanel border-x-0 border-t-0 flex items-center justify-between text-xs">
-                  <div className="flex items-center gap-4">
-                    <span className="text-slate-900 dark:text-zinc-100 font-bold border-b-2 border-kyra-600 dark:border-sky-400 pb-1 -mb-3">
-                      Kanban Board
-                    </span>
-                    <span className="text-slate-600 dark:text-zinc-400 font-medium">Git Explorer</span>
-                    <span className="text-slate-600 dark:text-zinc-400 font-medium">Commit History</span>
-                    <span className="text-slate-600 dark:text-zinc-400 font-medium">AI Breakdown</span>
-                  </div>
-                  <div className="text-[11px] text-slate-700 dark:text-zinc-300 font-semibold">
-                    Sprint 4: 18/22 Tasks
-                  </div>
-                </div>
-
-                <div className="p-5 grid grid-cols-1 md:grid-cols-3 gap-3.5 text-left">
-                  {/* Column 1 */}
-                  <div className="glass-column rounded-2xl p-3.5 flex flex-col space-y-2.5">
-                    <div className="flex items-center justify-between text-[11px] font-bold text-slate-700 dark:text-zinc-300">
-                      <span className="flex items-center gap-1.5">
-                        <span className="h-2 w-2 rounded-full bg-kyra-600 dark:bg-sky-400" />
-                        TO DO (2)
-                      </span>
-                      <span className="text-[10px] text-slate-600 dark:text-zinc-400 font-mono">8 pts</span>
-                    </div>
-
-                    <div className="glass-card-surface rounded-xl p-3 space-y-1.5">
-                      <div className="flex items-center justify-between text-[10px] font-mono text-kyra-800 dark:text-sky-300 font-bold">
-                        <span>CAMPUS-104</span>
-                        <span className="glass-badge px-1.5 py-0.5 rounded">HIGH</span>
-                      </div>
-                      <p className="text-xs font-bold text-slate-900 dark:text-zinc-100">Dockerize Ollama local LLM</p>
-                      <p className="text-[11px] text-slate-600 dark:text-zinc-400 leading-relaxed">
-                        Configure docker-compose with persistent llama3.2 volumes and network bridge.
-                      </p>
-                    </div>
-
-                    <div className="glass-card-surface rounded-xl p-3 space-y-1.5">
-                      <div className="flex items-center justify-between text-[10px] font-mono text-kyra-800 dark:text-sky-300 font-bold">
-                        <span>CAMPUS-107</span>
-                        <span className="glass-badge px-1.5 py-0.5 rounded">MEDIUM</span>
-                      </div>
-                      <p className="text-xs font-bold text-slate-900 dark:text-zinc-100">3-Theme Glassmorphism UI</p>
-                      <p className="text-[11px] text-slate-600 dark:text-zinc-400 leading-relaxed">
-                        Switch seamlessly between Icy Cool, Mist Frost, and True Dark frosted glass.
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Column 2 */}
-                  <div className="glass-column rounded-2xl p-3.5 flex flex-col space-y-2.5">
-                    <div className="flex items-center justify-between text-[11px] font-bold text-slate-700 dark:text-zinc-300">
-                      <span className="flex items-center gap-1.5">
-                        <span className="h-2 w-2 rounded-full bg-sky-500 animate-pulse" />
-                        IN PROGRESS (2)
-                      </span>
-                      <span className="text-[10px] text-slate-600 dark:text-zinc-400 font-mono">11 pts</span>
-                    </div>
-
-                    <div className="glass-card-surface rounded-xl p-3 space-y-2">
-                      <div className="flex items-center justify-between text-[10px] font-mono text-kyra-800 dark:text-sky-300 font-bold">
-                        <span>CAMPUS-102</span>
-                        <span className="glass-badge px-1.5 py-0.5 rounded font-bold">ACTIVE</span>
-                      </div>
-                      <p className="text-xs font-bold text-slate-900 dark:text-zinc-100">Dual AI Engine Model Toggle</p>
-                      <p className="text-[11px] text-slate-600 dark:text-zinc-400 leading-relaxed">
-                        Support Gemini 2.5 Flash selector & live key verification testing.
-                      </p>
-                      <div className="glass-track w-full h-1.5 rounded-full overflow-hidden mt-1">
-                        <div className="bg-gradient-to-r from-kyra-700 to-sky-400 h-full w-[75%]" />
-                      </div>
-                    </div>
-
-                    <div className="glass-card-surface rounded-xl p-3 space-y-1.5">
-                      <div className="flex items-center justify-between text-[10px] font-mono text-kyra-800 dark:text-sky-300 font-bold">
-                        <span>CAMPUS-105</span>
-                        <span className="glass-badge px-1.5 py-0.5 rounded">DEV</span>
-                      </div>
-                      <p className="text-xs font-bold text-slate-900 dark:text-zinc-100">Socket.io Real-time Chat</p>
-                      <p className="text-[11px] text-slate-600 dark:text-zinc-400 leading-relaxed">
-                        Broadcast team channel messages and AI generated responses instantly.
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Column 3 */}
-                  <div className="glass-column rounded-2xl p-3.5 flex flex-col space-y-2.5">
-                    <div className="flex items-center justify-between text-[11px] font-bold text-slate-700 dark:text-zinc-300">
-                      <span className="flex items-center gap-1.5">
-                        <span className="h-2 w-2 rounded-full bg-ice-navy dark:bg-sky-300" />
-                        DONE / SHIPPED
-                      </span>
-                      <span className="text-[10px] text-slate-600 dark:text-zinc-400 font-mono">15 pts</span>
-                    </div>
-
-                    <div className="glass-card-surface rounded-xl p-2.5 space-y-1 opacity-85">
-                      <div className="flex items-center justify-between text-[10px] font-mono text-kyra-800 dark:text-sky-300 font-bold">
-                        <span>CAMPUS-101</span>
-                        <span>DONE</span>
-                      </div>
-                      <p className="text-xs font-semibold text-slate-600 dark:text-zinc-400 line-through">
-                        JWT Authentication & SQLite DB
-                      </p>
-                    </div>
-
-                    <div className="glass-card-surface mt-auto rounded-xl p-3 space-y-2">
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-zinc-100">
-                          <Bot className="h-3.5 w-3.5 text-kyra-700 dark:text-sky-400" />
-                          <span>kyraAI Copilot</span>
-                        </div>
-                        <span className="glass-badge text-[9px] font-mono px-1.5 py-0.5 rounded font-bold">
-                          llama3.2
-                        </span>
-                      </div>
-                      <p className="glass-subpanel text-[11px] text-slate-700 dark:text-zinc-300 leading-relaxed p-2 rounded-lg">
-                        "Feature <strong>CAMPUS-104</strong> has been partitioned into 3 development tasks with verified networking."
-                      </p>
-                      <button
-                        onClick={() => openAuthModal('login')}
-                        className="app-btn-primary w-full py-1.5 text-[10px] rounded-lg"
-                      >
-                        <span>Chat with kyraAI Copilot</span>
-                        <ChevronRight className="h-3 w-3" />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
+        {/* How it works */}
+        <section id="how" className="mx-auto max-w-6xl scroll-mt-28 px-4 pt-36 sm:px-6">
+          <div className="text-center">
+            <Pour as="span" className="glass-control inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold text-kyra-800 dark:text-cyan-300">
+              <Workflow className="h-3.5 w-3.5" aria-hidden="true" />
+              How it works
+            </Pour>
+            <Pour as="h2" delay={0.08} className="mx-auto mt-4 max-w-2xl font-display text-3xl font-bold tracking-tight sm:text-5xl">
+              One loop, from first commit to merged.
+            </Pour>
+          </div>
+          <div className="mt-14 space-y-6">
+            {STEPS.map((step, i) => (
+              <StepCard key={step.title} step={step} flip={i % 2 === 1} />
+            ))}
           </div>
         </section>
 
-        {/* ── Feature Selector ── */}
-        <section id="workflow" className="py-16 px-6 max-w-7xl mx-auto">
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10">
-            <div>
-              <span className="text-[11px] font-mono uppercase tracking-widest text-kyra-800 dark:text-sky-400 font-bold">
-                Unified Architecture
-              </span>
-              <h2 className="font-display text-2xl sm:text-4xl font-extrabold text-slate-900 dark:text-zinc-100 mt-1">
-                Everything your team needs to ship.
-              </h2>
-            </div>
-
-            <div className="glass-shell flex flex-wrap gap-1.5 p-1.5 rounded-2xl text-xs font-semibold">
-              {[
-                { id: 'kanban', label: '3D Fluid Kanban' },
-                { id: 'coupling', label: 'Task-to-Code Coupling' },
-                { id: 'controltree', label: 'The Control Tree' },
-                { id: 'ai', label: 'Dual AI Intelligence' },
-                { id: 'workspace', label: 'Local Sync & Theming' }
-              ].map((tab) => (
-                <button
-                  key={tab.id}
-                  onClick={() => setActiveFeatureTab(tab.id)}
-                  className={`px-3.5 py-2 rounded-xl transition-all duration-200 ${
-                    activeFeatureTab === tab.id
-                      ? 'glass-active font-bold text-slate-900 dark:text-cyan-100'
-                      : 'text-slate-700 dark:text-zinc-300 glass-hover border border-transparent'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-            {activeFeatureTab === 'kanban' && (
-              <>
-                <div className="glass-card-surface rounded-3xl p-7 group">
-                  <div className="glass-badge h-11 w-11 rounded-2xl flex items-center justify-center mb-5 group-hover:scale-105 transition-transform">
-                    <Layers className="h-5 w-5 text-cyan-600 dark:text-cyan-300" />
-                  </div>
-                  <h3 className="font-display text-lg font-bold text-slate-900 dark:text-zinc-100 mb-2">3D Lift & Elevation Physics</h3>
-                  <p className="text-slate-700 dark:text-zinc-400 text-xs sm:text-sm leading-relaxed mb-4">
-                    Framer Motion fluid elevation lifts cards with velocity-based rotational tilt across X/Y/Z axes and ambient multi-layer drop shadows.
-                  </p>
-                  <p className="text-xs text-kyra-800 dark:text-sky-300 font-semibold">• Tactile glass card physics</p>
-                </div>
-
-                <div className="glass-card-surface rounded-3xl p-7 group">
-                  <div className="glass-badge h-11 w-11 rounded-2xl flex items-center justify-center mb-5 group-hover:scale-105 transition-transform">
-                    <Zap className="h-5 w-5 text-cyan-600 dark:text-cyan-300" />
-                  </div>
-                  <h3 className="font-display text-lg font-bold text-slate-900 dark:text-zinc-100 mb-2">Water-Drop Release Effect</h3>
-                  <p className="text-slate-700 dark:text-zinc-400 text-xs sm:text-sm leading-relaxed mb-4">
-                    Cards do not snap rigidly; on drop, spring physics settle the card into place with a subtle expanding cyan liquid ripple wave.
-                  </p>
-                  <p className="text-xs text-kyra-800 dark:text-sky-300 font-semibold">• Fluid sibling layout animations</p>
-                </div>
-
-                <div className="glass-card-surface rounded-3xl p-7 group">
-                  <div className="glass-badge h-11 w-11 rounded-2xl flex items-center justify-center mb-5 group-hover:scale-105 transition-transform">
-                    <TrendingUp className="h-5 w-5 text-cyan-600 dark:text-cyan-300" />
-                  </div>
-                  <h3 className="font-display text-lg font-bold text-slate-900 dark:text-zinc-100 mb-2">Velocity & Sprint Capacity</h3>
-                  <p className="text-slate-700 dark:text-zinc-400 text-xs sm:text-sm leading-relaxed mb-4">
-                    Live story point accounting per column, priority badges, overdue milestone calculations, and automated sprint burn-up analytics.
-                  </p>
-                  <p className="text-xs text-kyra-800 dark:text-sky-300 font-semibold">• Real-time capacity counters</p>
-                </div>
-              </>
-            )}
-
-            {activeFeatureTab === 'coupling' && (
-              <>
-                <div className="glass-card-surface rounded-3xl p-7 group">
-                  <div className="glass-badge h-11 w-11 rounded-2xl flex items-center justify-center mb-5 group-hover:scale-105 transition-transform">
-                    <Network className="h-5 w-5 text-cyan-600 dark:text-cyan-300" />
-                  </div>
-                  <h3 className="font-display text-lg font-bold text-slate-900 dark:text-zinc-100 mb-2">Interactive Bézier Coupling</h3>
-                  <p className="text-slate-700 dark:text-zinc-400 text-xs sm:text-sm leading-relaxed mb-4">
-                    Click any task card to activate Connection Mode, generating a glowing cyan cubic Bézier curve that tracks your cursor across the canvas.
-                  </p>
-                  <p className="text-xs text-kyra-800 dark:text-sky-300 font-semibold">• Spatial code-to-task linking</p>
-                </div>
-
-                <div className="glass-card-surface rounded-3xl p-7 group">
-                  <div className="glass-badge h-11 w-11 rounded-2xl flex items-center justify-center mb-5 group-hover:scale-105 transition-transform">
-                    <MousePointerClick className="h-5 w-5 text-cyan-600 dark:text-cyan-300" />
-                  </div>
-                  <h3 className="font-display text-lg font-bold text-slate-900 dark:text-zinc-100 mb-2">Multi-File Wire Splitting</h3>
-                  <p className="text-slate-700 dark:text-zinc-400 text-xs sm:text-sm leading-relaxed mb-4">
-                    Connect a single task to multiple files simultaneously. The main spline dynamically splits at a hub into clean individual target branches.
-                  </p>
-                  <p className="text-xs text-kyra-800 dark:text-sky-300 font-semibold">• 1-to-N dependency visualization</p>
-                </div>
-
-                <div className="glass-card-surface rounded-3xl p-7 group">
-                  <div className="glass-badge h-11 w-11 rounded-2xl flex items-center justify-center mb-5 group-hover:scale-105 transition-transform">
-                    <FileCode className="h-5 w-5 text-cyan-600 dark:text-cyan-300" />
-                  </div>
-                  <h3 className="font-display text-lg font-bold text-slate-900 dark:text-zinc-100 mb-2">Magnetic Snap & File Ports</h3>
-                  <p className="text-slate-700 dark:text-zinc-400 text-xs sm:text-sm leading-relaxed mb-4">
-                    Wires magnetically snap to target file ports in the collapsible project directory tree, instantly saving associations to the database.
-                  </p>
-                  <p className="text-xs text-kyra-800 dark:text-sky-300 font-semibold">• Zero-friction code mapping</p>
-                </div>
-              </>
-            )}
-
-            {activeFeatureTab === 'controltree' && (
-              <>
-                <div className="glass-card-surface rounded-3xl p-7 group">
-                  <div className="glass-badge h-11 w-11 rounded-2xl flex items-center justify-center mb-5 group-hover:scale-105 transition-transform">
-                    <GitBranch className="h-5 w-5 text-cyan-600 dark:text-cyan-300" />
-                  </div>
-                  <h3 className="font-display text-lg font-bold text-slate-900 dark:text-zinc-100 mb-2">Main Trunk & Curved Forks</h3>
-                  <p className="text-slate-700 dark:text-zinc-400 text-xs sm:text-sm leading-relaxed mb-4">
-                    A prominent central horizontal line represents the Main Branch, with smooth Bézier curve forks branching dynamically underneath.
-                  </p>
-                  <p className="text-xs text-kyra-800 dark:text-sky-300 font-semibold">• Visual branch topology</p>
-                </div>
-
-                <div className="glass-card-surface rounded-3xl p-7 group">
-                  <div className="glass-badge h-11 w-11 rounded-2xl flex items-center justify-center mb-5 group-hover:scale-105 transition-transform">
-                    <GitFork className="h-5 w-5 text-cyan-600 dark:text-cyan-300" />
-                  </div>
-                  <h3 className="font-display text-lg font-bold text-slate-900 dark:text-zinc-100 mb-2">Dynamic Branch Creation</h3>
-                  <p className="text-slate-700 dark:text-zinc-400 text-xs sm:text-sm leading-relaxed mb-4">
-                    Click "Create New Branch" to fork feature branches from any historical commit node, maintaining individual branch timelines and commit actions.
-                  </p>
-                  <p className="text-xs text-kyra-800 dark:text-sky-300 font-semibold">• In-app Git branch management</p>
-                </div>
-
-                <div className="glass-card-surface rounded-3xl p-7 group">
-                  <div className="glass-badge h-11 w-11 rounded-2xl flex items-center justify-center mb-5 group-hover:scale-105 transition-transform">
-                    <FolderTree className="h-5 w-5 text-cyan-600 dark:text-cyan-300" />
-                  </div>
-                  <h3 className="font-display text-lg font-bold text-slate-900 dark:text-zinc-100 mb-2">Clickable Commit Node Inspector</h3>
-                  <p className="text-slate-700 dark:text-zinc-400 text-xs sm:text-sm leading-relaxed mb-4">
-                    Click any circular node along the timeline to open a frosted glass panel detailing files Created, Updated, and Modified in that version.
-                  </p>
-                  <p className="text-xs text-kyra-800 dark:text-sky-300 font-semibold">• Granular version node auditing</p>
-                </div>
-              </>
-            )}
-
-            {activeFeatureTab === 'ai' && (
-              <>
-                <div className="glass-card-surface rounded-3xl p-7 group">
-                  <div className="glass-badge h-11 w-11 rounded-2xl flex items-center justify-center mb-5 group-hover:scale-105 transition-transform">
-                    <Cpu className="h-5 w-5 text-cyan-600 dark:text-cyan-300" />
-                  </div>
-                  <h3 className="font-display text-lg font-bold text-slate-900 dark:text-zinc-100 mb-2">Ollama Local (Offline & Private)</h3>
-                  <p className="text-slate-700 dark:text-zinc-400 text-xs sm:text-sm leading-relaxed mb-4">
-                    Run `llama3.2` or `mistral` directly on your local workstation. 100% private, zero token costs, and full air-gapped security.
-                  </p>
-                  <p className="text-xs text-kyra-800 dark:text-sky-300 font-semibold">• Zero-cost on-device LLMs</p>
-                </div>
-
-                <div className="glass-card-surface rounded-3xl p-7 group">
-                  <div className="glass-badge h-11 w-11 rounded-2xl flex items-center justify-center mb-5 group-hover:scale-105 transition-transform">
-                    <Sparkles className="h-5 w-5 text-cyan-600 dark:text-cyan-300" />
-                  </div>
-                  <h3 className="font-display text-lg font-bold text-slate-900 dark:text-zinc-100 mb-2">Google Gemini 2.5 Flash Cloud</h3>
-                  <p className="text-slate-700 dark:text-zinc-400 text-xs sm:text-sm leading-relaxed mb-4">
-                    Connect official Google AI Studio tokens for advanced reasoning, complex architectural analysis, and instant code review assistance.
-                  </p>
-                  <p className="text-xs text-kyra-800 dark:text-sky-300 font-semibold">• Live dual-provider switcher</p>
-                </div>
-
-                <div className="glass-card-surface rounded-3xl p-7 group">
-                  <div className="glass-badge h-11 w-11 rounded-2xl flex items-center justify-center mb-5 group-hover:scale-105 transition-transform">
-                    <Bot className="h-5 w-5 text-cyan-600 dark:text-cyan-300" />
-                  </div>
-                  <h3 className="font-display text-lg font-bold text-slate-900 dark:text-zinc-100 mb-2">AI Task Breakdown & Commits</h3>
-                  <p className="text-slate-700 dark:text-zinc-400 text-xs sm:text-sm leading-relaxed mb-4">
-                    Describe any feature in plain English. AI decomposes it into estimated Kanban tasks and auto-drafts Conventional Commit messages.
-                  </p>
-                  <p className="text-xs text-kyra-800 dark:text-sky-300 font-semibold">• 1-click auto-insertion to sprint</p>
-                </div>
-              </>
-            )}
-
-            {activeFeatureTab === 'workspace' && (
-              <>
-                <div className="glass-card-surface rounded-3xl p-7 group">
-                  <div className="glass-badge h-11 w-11 rounded-2xl flex items-center justify-center mb-5 group-hover:scale-105 transition-transform">
-                    <FolderTree className="h-5 w-5 text-cyan-600 dark:text-cyan-300" />
-                  </div>
-                  <h3 className="font-display text-lg font-bold text-slate-900 dark:text-zinc-100 mb-2">Top Navigation File Menu</h3>
-                  <p className="text-slate-700 dark:text-zinc-400 text-xs sm:text-sm leading-relaxed mb-4">
-                    Hover frosted glass dropdown with "Open File" and "Open Folder" triggers powered by the native File System Access API for local sync.
-                  </p>
-                  <p className="text-xs text-kyra-800 dark:text-sky-300 font-semibold">• Native directory ingestion</p>
-                </div>
-
-                <div className="glass-card-surface rounded-3xl p-7 group">
-                  <div className="glass-badge h-11 w-11 rounded-2xl flex items-center justify-center mb-5 group-hover:scale-105 transition-transform">
-                    <Palette className="h-5 w-5 text-cyan-600 dark:text-cyan-300" />
-                  </div>
-                  <h3 className="font-display text-lg font-bold text-slate-900 dark:text-zinc-100 mb-2">3-Theme Glassmorphism Engine</h3>
-                  <p className="text-slate-700 dark:text-zinc-400 text-xs sm:text-sm leading-relaxed mb-4">
-                    Toggle seamlessly between Icy Cool, Mist Frost, and true obsidian Dark Mode (#0a0a0a) with zero warm colors and refined soft blue glows.
-                  </p>
-                  <p className="text-xs text-kyra-800 dark:text-sky-300 font-semibold">• Monochromatic cool palette</p>
-                </div>
-
-                <div className="glass-card-surface rounded-3xl p-7 group">
-                  <div className="glass-badge h-11 w-11 rounded-2xl flex items-center justify-center mb-5 group-hover:scale-105 transition-transform">
-                    <Terminal className="h-5 w-5 text-cyan-600 dark:text-cyan-300" />
-                  </div>
-                  <h3 className="font-display text-lg font-bold text-slate-900 dark:text-zinc-100 mb-2">Real-Time Team Sockets</h3>
-                  <p className="text-slate-700 dark:text-zinc-400 text-xs sm:text-sm leading-relaxed mb-4">
-                    Instant sub-100ms multi-user synchronization for task drag-and-drop, branch commits, team channel chat, and member presence.
-                  </p>
-                  <p className="text-xs text-kyra-800 dark:text-sky-300 font-semibold">• Socket.io event broadcasting</p>
-                </div>
-              </>
-            )}
+        {/* Questions */}
+        <section id="faq" className="mx-auto max-w-3xl scroll-mt-28 px-4 pt-32 sm:px-6">
+          <Pour as="h2" className="text-center font-display text-3xl font-bold tracking-tight sm:text-5xl">
+            Questions teams ask first
+          </Pour>
+          <div className="mt-10 space-y-3">
+            {QUESTIONS.map(([q, a], i) => (
+              <Pour key={q} as="details" delay={i * 0.06} distance={24} className="glass-subpanel group rounded-2xl px-5 py-4">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-semibold [&::-webkit-details-marker]:hidden">
+                  {q}
+                  <Plus className="h-4 w-4 shrink-0 text-kyra-700 transition-transform group-open:rotate-45 dark:text-cyan-300" aria-hidden="true" />
+                </summary>
+                <p className="mt-3 text-[15px] leading-relaxed text-slate-700 dark:text-zinc-300">{a}</p>
+              </Pour>
+            ))}
           </div>
         </section>
 
-        {/* ── 3D Visual Figure Section ── */}
-        <section id="architecture" className="py-12 px-6 max-w-5xl mx-auto">
-          <div className="glass-panel rounded-[2.25rem] p-8 sm:p-10 flex flex-col md:flex-row items-center justify-between gap-8">
-            <div className="max-w-xl text-left">
-              <span className="text-[11px] font-mono uppercase tracking-widest text-kyra-800 dark:text-sky-400 font-bold">
-                Zero Cloud Lock-in
-              </span>
-              <h2 className="font-display text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-zinc-100 mt-1 mb-3">
-                Built on Clean Code & Local-First Stack
-              </h2>
-              <p className="text-slate-700 dark:text-zinc-400 text-xs sm:text-sm leading-relaxed mb-4">
-                kyraAI operates with SQLite/Prisma local databases, JWT authentication, and native Docker containers.
-                Everything lives on your machine—or deploys effortlessly to your private server.
-              </p>
-              <div className="grid grid-cols-2 gap-2 text-xs font-mono text-slate-800 dark:text-zinc-200 font-medium">
-                <div className="flex items-center gap-2">
-                  <Check className="h-3.5 w-3.5 text-kyra-700 dark:text-sky-400" />
-                  <span>React 19 + Tailwind</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Check className="h-3.5 w-3.5 text-kyra-700 dark:text-sky-400" />
-                  <span>Node.js Express + Prisma</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Check className="h-3.5 w-3.5 text-kyra-700 dark:text-sky-400" />
-                  <span>Socket.io Real-time</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Check className="h-3.5 w-3.5 text-kyra-700 dark:text-sky-400" />
-                  <span>Ollama LLM Container</span>
-                </div>
-              </div>
-            </div>
-
-            <div className="glass-card-surface flex flex-col items-center justify-center p-6 rounded-3xl">
-              <Gyroscope3D />
-              <span className="mt-4 font-mono text-[11px] text-kyra-900 dark:text-sky-300 font-bold tracking-wider">
-                kyraAI 3D ENGINE
-              </span>
-            </div>
-          </div>
-        </section>
-
-        {/* ── Call To Action Banner ── */}
-        <section className="py-16 px-6 max-w-5xl mx-auto text-center">
-          <div className="glass-panel rounded-[2.5rem] p-10 sm:p-14 relative overflow-hidden">
-            <h2 className="font-display text-3xl sm:text-4xl font-black text-slate-900 dark:text-zinc-100 tracking-tight mb-3">
-              Step into frictionless development.
-            </h2>
-            <p className="text-slate-700 dark:text-zinc-400 text-xs sm:text-sm max-w-xl mx-auto mb-8 leading-relaxed">
-              Launch your project with full Agile Kanban, Git auto-linking, and native Dual AI intelligence today.
-            </p>
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-3.5">
-              <button
-                onClick={() => openAuthModal('register')}
-                className="app-btn-primary w-full sm:w-auto px-7 py-3.5 rounded-xl text-xs sm:text-sm"
-              >
-                <span>Create Free Workspace</span>
-                <ArrowRight className="h-4 w-4" />
-              </button>
-              <button
-                onClick={() => openAuthModal('login')}
-                className="app-btn-secondary w-full sm:w-auto px-6 py-3.5 rounded-xl text-xs sm:text-sm"
-              >
-                Sign In with Existing Account
-              </button>
-            </div>
-          </div>
+        {/* Closing */}
+        <section className="relative mt-24 overflow-hidden px-5 pb-28 pt-16 text-center">
+          <div className="landing-glow-bottom pointer-events-none absolute inset-0" aria-hidden="true" />
+          <h2 className="relative font-display text-4xl font-extrabold leading-[1.05] tracking-tight sm:text-5xl lg:text-6xl">
+            <Pour as="span" distance={48} className="block">Bring your next sprint</Pour>
+            <Pour as="span" delay={0.1} distance={48} className="block text-slate-500 dark:text-zinc-500">to Kyra.</Pour>
+          </h2>
+          <Pour delay={0.2} className="relative mt-10 flex flex-col items-center justify-center gap-3 sm:flex-row">
+            <button onClick={start} className="app-btn-primary w-full rounded-full px-6 py-3 text-sm sm:w-auto">
+              Start a project
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </button>
+            <button onClick={signIn} className="app-btn-secondary w-full rounded-full px-6 py-3 text-sm sm:w-auto">
+              <Sparkles className="h-4 w-4" aria-hidden="true" />
+              Try the demo
+            </button>
+          </Pour>
         </section>
       </main>
 
-      {/* ── Footer ── */}
-      <footer className="glass-shell border-x-0 border-b-0 py-7 px-6 text-xs text-slate-700 dark:text-zinc-400">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
+      <footer className="relative border-t glass-divider px-5 py-8 text-sm text-slate-600 dark:text-zinc-400">
+        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 sm:flex-row">
           <div className="flex items-center gap-2">
-            <span className="font-display font-bold text-slate-900 dark:text-zinc-100">kyraAI</span>
-            <span>—</span>
-            <span>Agile Project & Code Intelligence Platform</span>
+            <KyraMark size={22} />
+            <KyraWordmark className="text-sm" />
           </div>
-
-          <div className="flex items-center gap-2 text-kyra-800 dark:text-sky-300 font-mono text-[11px] font-semibold">
-            <span className="h-2 w-2 rounded-full bg-sky-500 animate-pulse" />
-            <span>Local AI & Backend Operational (Port 5000 / 11434)</span>
-          </div>
-
-          <div>
-            <span>© {new Date().getFullYear()} kyraAI. Built for high-velocity teams.</span>
+          <div className="flex items-center gap-5">
+            <button onClick={signIn} className="hover:text-slate-900 dark:hover:text-white">Sign in</button>
+            <span>© {new Date().getFullYear()} kyraAI</span>
           </div>
         </div>
       </footer>

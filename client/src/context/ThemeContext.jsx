@@ -52,8 +52,10 @@ export function ThemeProvider({ children }) {
 
     if (theme === 'dark') {
       root.classList.add('dark');
+      root.style.colorScheme = 'dark';
     } else {
       root.classList.add('light');
+      root.style.colorScheme = 'light';
     }
 
     localStorage.setItem(STORAGE_KEY, theme);

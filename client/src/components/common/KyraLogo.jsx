@@ -1,38 +1,70 @@
 import React, { useId } from 'react';
 
 /**
- * The Kyra mark: a "K" drawn as a branch graph — the trunk is main, the two
- * arms fork from one commit like feature branches, each ending in a commit node —
- * on an icy glass tile with a specular highlight. Same art as public/kyra-icon.svg.
+ * The Kyra mark: custom branch-"K" emblem from assets/logo.svg.
+ * Uses unique gradient/mask IDs per instance and a fitted viewBox so it
+ * scales crisply at any size across mobile, tablet, and desktop screens.
  */
 export function KyraMark({ size = 28, className = '' }) {
-  // Unique gradient ids: the mark can appear several times on one page.
+  // Unique gradient/mask ids: the mark can appear several times on one page.
   const id = useId().replace(/:/g, '');
+  const gradId = `${id}-kyraIceBlue`;
+  const maskId = `${id}-kyraMask`;
+
   return (
-    <svg width={size} height={size} viewBox="0 0 40 40" fill="none" className={`shrink-0 ${className}`} aria-hidden="true">
+    <svg
+      width={size}
+      height={size}
+      viewBox="86 66 340 380"
+      preserveAspectRatio="xMidYMid meet"
+      fill="none"
+      className={`shrink-0 block ${className}`}
+      aria-hidden="true"
+    >
       <defs>
-        <linearGradient id={`${id}-tile`} x1="6" y1="1" x2="34" y2="40" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stopColor="#6FB9F4" />
-          <stop offset="0.5" stopColor="#2E78D2" />
-          <stop offset="1" stopColor="#173F7A" />
+        <linearGradient id={gradId} x1="185" y1="256" x2="375" y2="256" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#D4F2FF" />
+          <stop offset="40%" stopColor="#86D8FD" />
+          <stop offset="100%" stopColor="#5EC4F8" />
         </linearGradient>
-        <linearGradient id={`${id}-sheen`} x1="20" y1="1" x2="20" y2="20" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stopColor="#FFFFFF" stopOpacity="0.32" />
-          <stop offset="1" stopColor="#FFFFFF" stopOpacity="0" />
-        </linearGradient>
+
+        <mask id={maskId}>
+          <rect width="512" height="512" fill="white" />
+          <line x1="168" y1="132" x2="168" y2="380" stroke="black" strokeWidth="9" strokeLinecap="round" />
+          <circle cx="168" cy="154" r="15" fill="black" />
+          <circle cx="168" cy="256" r="15" fill="black" />
+          <circle cx="168" cy="348" r="15" fill="black" />
+          <circle cx="168" cy="154" r="7.5" fill="white" />
+          <circle cx="168" cy="256" r="7.5" fill="white" />
+          <circle cx="168" cy="348" r="7.5" fill="white" />
+          <path d="M 201 182 C 180 198, 173 218, 173 242" stroke="black" strokeWidth="8" strokeLinecap="round" fill="none" />
+          <path d="M 173 342 C 182 295, 206 268, 232 258" stroke="black" strokeWidth="9" strokeLinecap="round" fill="none" />
+          <circle cx="256" cy="256" r="37" fill="black" />
+          <circle cx="256" cy="256" r="32" fill="white" />
+          <circle cx="256" cy="256" r="13" fill="black" />
+        </mask>
       </defs>
-      <rect x="0.5" y="0.5" width="39" height="39" rx="11" fill={`url(#${id}-tile)`} />
-      <path d="M1 12A11 11 0 0 1 12 1h16a11 11 0 0 1 11 11v5c-9 3.2-29 3.2-38 0Z" fill={`url(#${id}-sheen)`} />
-      <rect x="0.5" y="0.5" width="39" height="39" rx="11" stroke="#FFFFFF" strokeOpacity="0.35" />
-      <g stroke="#FFFFFF" strokeWidth="3.2" strokeLinecap="round">
-        <path d="M14 9.5v21" />
-        <path d="M14 21c0-5.6 5-8.6 12-9.5" />
-        <path d="M14 21c0 5.6 5 8.6 12 9.5" />
+
+      <g mask={`url(#${maskId})`}>
+        <rect x="135" y="96" width="66" height="320" rx="33" className="fill-slate-900 dark:fill-[#F5F3EA] transition-colors duration-200" />
+        <path
+          d="M 276 278 L 336 336 C 362 362, 344 406, 308 396 C 296 392, 286 384, 276 374 L 224 322"
+          stroke={`url(#${gradId})`}
+          strokeWidth="32"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          fill="none"
+        />
+        <path
+          d="M 196 306 C 196 268, 198 242, 204 222 C 210 202, 224 194, 242 180 L 292 132 C 320 104, 366 130, 354 168 C 350 180, 341 190, 331 200 L 276 254"
+          stroke={`url(#${gradId})`}
+          strokeWidth="32"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          fill="none"
+        />
+        <circle cx="256" cy="256" r="33" fill={`url(#${gradId})`} />
       </g>
-      <circle cx="26" cy="11.5" r="2.7" fill="#FFFFFF" />
-      <circle cx="26" cy="30.5" r="2.7" fill="#FFFFFF" />
-      <circle cx="14" cy="21" r="3.6" fill="#FFFFFF" />
-      <circle cx="14" cy="21" r="1.5" fill="#1C4C8E" />
     </svg>
   );
 }
