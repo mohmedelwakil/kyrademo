@@ -15,6 +15,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { PrismaClient, Prisma } from '@prisma/client';
+import { generateConnectionCode } from '../../src/lib/connectionCode.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const sourcePath = path.resolve(process.argv[2] || path.join(here, '..', 'dev.db'));
@@ -56,7 +57,16 @@ async function main() {
   const plan = models.map((model) => {
     const columns = model.fields.filter((f) => f.kind === 'scalar' || f.kind === 'enum');
     const rows = sqlite.prepare(`SELECT * FROM "${model.name}"`).all();
-    const data = rows.map((row) => Object.fromEntries(columns.map((c) => [c.name, convert(row[c.name], c.kind === 'enum' ? 'enum' : c.type)])));
+    const data = rows.map((row) => {
+      // Columns the old database never had (it predates a migration) are left out, so
+      // PostgreSQL applies their defaults instead of receiving NULL.
+      const out = Object.fromEntries(
+        columns.filter((c) => c.name in row).map((c) => [c.name, convert(row[c.name], c.kind === 'enum' ? 'enum' : c.type)])
+      );
+      // Projects from before the extension migration have no connection code; give them one.
+      if (model.name === 'Project' && !out.connectionCode) out.connectionCode = generateConnectionCode();
+      return out;
+    });
     return { model: model.name, data };
   });
 
