@@ -24,6 +24,7 @@ async function request(endpoint, options = {}) {
   // Identity and role are derived server-side from the JWT only — no client role headers.
   const headers = {
     'Content-Type': 'application/json',
+    'x-kyra-client': 'web',
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
     ...options.headers
   };
@@ -276,4 +277,94 @@ export const api = {
 
   // ── Users ─────────────────────────────────────────────────────────────────
   getUsers: () => request('/users'),
+
+  // ── GitHub-Style Repositories ─────────────────────────────────────────────
+  getRepositories: (params = {}) => {
+    const query = new URLSearchParams(
+      Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '')
+    ).toString();
+    return request(`/repositories${query ? `?${query}` : ''}`);
+  },
+  createRepository: (data) =>
+    request('/repositories', { method: 'POST', body: JSON.stringify(data) }),
+  acceptRepositoryInvite: (id) =>
+    request(`/repositories/${id}/accept-invite`, { method: 'POST' }),
+  declineRepositoryInvite: (id) =>
+    request(`/repositories/${id}/decline-invite`, { method: 'POST' }),
+  getRepository: (id, params = {}) => {
+    const query = new URLSearchParams(
+      Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '')
+    ).toString();
+    return request(`/repositories/${id}${query ? `?${query}` : ''}`);
+  },
+  updateRepository: (id, data) =>
+    request(`/repositories/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  deleteRepository: (id) =>
+    request(`/repositories/${id}`, { method: 'DELETE' }),
+
+  getRepositoryFiles: (id, params = {}) => {
+    const query = new URLSearchParams(
+      Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '')
+    ).toString();
+    return request(`/repositories/${id}/files${query ? `?${query}` : ''}`);
+  },
+  getRepositoryFile: (id, params = {}) => {
+    const query = new URLSearchParams(
+      Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '')
+    ).toString();
+    return request(`/repositories/${id}/file${query ? `?${query}` : ''}`);
+  },
+  saveRepositoryFile: (id, data) =>
+    request(`/repositories/${id}/file`, { method: 'POST', body: JSON.stringify(data) }),
+  deleteRepositoryFile: (id, path) =>
+    request(`/repositories/${id}/file?path=${encodeURIComponent(path)}`, { method: 'DELETE' }),
+
+  createRepositoryBranch: (id, data) =>
+    request(`/repositories/${id}/branches`, { method: 'POST', body: JSON.stringify(data) }),
+
+  pullRepository: (id, data = {}) =>
+    request(`/repositories/${id}/pull`, { method: 'POST', body: JSON.stringify(data) }),
+  pushRepository: (id, data) =>
+    request(`/repositories/${id}/push`, { method: 'POST', body: JSON.stringify(data) }),
+  syncRepositoryAction: (id, data) =>
+    request(`/repositories/${id}/sync-action`, { method: 'POST', body: JSON.stringify(data) }),
+  regenerateRepoSyncCode: (id) =>
+    request(`/repositories/${id}/regenerate-code`, { method: 'POST' }),
+
+  getPullRequests: (id, params = {}) => {
+    const query = new URLSearchParams(
+      Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '')
+    ).toString();
+    return request(`/repositories/${id}/pull-requests${query ? `?${query}` : ''}`);
+  },
+  getPullRequest: (id, prId) =>
+    request(`/repositories/${id}/pull-requests/${prId}`),
+  createPullRequest: (id, data) =>
+    request(`/repositories/${id}/pull-requests`, { method: 'POST', body: JSON.stringify(data) }),
+  mergePullRequest: (id, prId, data = {}) =>
+    request(`/repositories/${id}/pull-requests/${prId}/merge`, {
+      method: 'POST',
+      body: JSON.stringify(data)
+    }),
+  closePullRequest: (id, prId) =>
+    request(`/repositories/${id}/pull-requests/${prId}/close`, { method: 'POST' }),
+
+  getRepositoryActivity: (id, params = {}) => {
+    const query = new URLSearchParams(
+      Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '')
+    ).toString();
+    return request(`/repositories/${id}/activity${query ? `?${query}` : ''}`);
+  },
+
+  getRepositoryCollaborators: (id) =>
+    request(`/repositories/${id}/collaborators`),
+  inviteRepositoryCollaborator: (id, data) =>
+    request(`/repositories/${id}/collaborators`, { method: 'POST', body: JSON.stringify(data) }),
+  updateRepositoryCollaboratorRole: (id, memberId, role) =>
+    request(`/repositories/${id}/collaborators/${memberId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ role })
+    }),
+  removeRepositoryCollaborator: (id, memberId) =>
+    request(`/repositories/${id}/collaborators/${memberId}`, { method: 'DELETE' }),
 };

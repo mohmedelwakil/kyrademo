@@ -2,6 +2,7 @@
  * Kyra — commit HTTP layer.
  */
 import * as commitService from '../services/commitService.js';
+import { detectRequestSource } from '../services/syncActivityService.js';
 
 export const list = async (req, res) => {
   const { taskId, branch, limit } = req.query;
@@ -18,5 +19,5 @@ export const detail = async (req, res) => {
 
 export const create = async (req, res) => {
   const { projectId: _ignored, ...input } = req.body;
-  res.status(201).json(await commitService.create(req.actor, req.projectId, input));
+  res.status(201).json(await commitService.create(req.actor, req.projectId, input, { source: detectRequestSource(req) }));
 };

@@ -39,8 +39,8 @@ export const ALL_ROLES = Object.freeze([ROLES.OWNER, ROLES.ADMIN, ROLES.DEVELOPE
  */
 export function normalizeRole(raw) {
   const r = String(raw || '').trim().toLowerCase();
-  if (['owner', 'project owner'].includes(r)) return ROLES.OWNER;
-  if (['admin', 'lead', 'project admin', 'tech lead', 'product owner'].includes(r)) return ROLES.ADMIN;
+  if (['owner', 'project owner', 'repo owner'].includes(r)) return ROLES.OWNER;
+  if (['admin', 'maintainer', 'admin / maintainer', 'lead', 'project admin', 'tech lead', 'product owner'].includes(r)) return ROLES.ADMIN;
   if (['viewer', 'qa', 'qa engineer', 'supervisor', 'reviewer', 'read-only'].includes(r)) return ROLES.VIEWER;
   return ROLES.DEVELOPER;
 }
@@ -70,6 +70,16 @@ export const PERMISSIONS = Object.freeze({
   'commit:create': CONTRIBUTOR_ROLES,
   'repo:write': CONTRIBUTOR_ROLES,
   'repo:replace': ADMIN_ROLES,
+  // GitHub-style Repositories RBAC permissions:
+  'repo:view': ALL_ROLES,
+  'repo:pull': ALL_ROLES,
+  'repo:push': CONTRIBUTOR_ROLES,
+  'repo:edit': CONTRIBUTOR_ROLES,
+  'pr:create': CONTRIBUTOR_ROLES,
+  'pr:merge': ADMIN_ROLES,
+  'repo:collaborators:manage': ADMIN_ROLES,
+  'repo:settings:manage': ADMIN_ROLES,
+  'repo:delete': Object.freeze([ROLES.OWNER]),
   'branch:create': CONTRIBUTOR_ROLES,
   'branch:merge-main': ADMIN_ROLES,
   'blocker:report': CONTRIBUTOR_ROLES,
@@ -108,4 +118,13 @@ export const ROLE_LABELS = Object.freeze({
   VIEWER: 'Viewer'
 });
 
+/** Repository-centric role labels shown in the GitHub-style Repositories UI. */
+export const REPO_ROLE_LABELS = Object.freeze({
+  OWNER: 'Owner',
+  ADMIN: 'Maintainer',
+  DEVELOPER: 'Contributor',
+  VIEWER: 'Viewer'
+});
+
 export const roleLabel = (role) => ROLE_LABELS[normalizeRole(role)];
+export const repoRoleLabel = (role) => REPO_ROLE_LABELS[normalizeRole(role)];

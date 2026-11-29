@@ -25,6 +25,7 @@ const ProjectsView = view(() => import('./components/project/ProjectsView'));
 const BacklogView = view(() => import('./components/kanban/BacklogView'));
 const TimelineView = view(() => import('./components/timeline/TimelineView'));
 const ProjectMembersView = view(() => import('./components/project/ProjectMembersView'));
+const RepositoriesView = view(() => import('./components/repositories/RepositoriesView'));
 const RepoExplorer = view(() => import('./components/code/RepoExplorer'));
 const CommitHistory = view(() => import('./components/code/CommitHistory'));
 const ActivityView = view(() => import('./components/activity/ActivityView'));
@@ -47,6 +48,7 @@ const VIEWS = {
   backlog: BacklogView,
   timeline: TimelineView,
   members: ProjectMembersView,
+  repositories: RepositoriesView,
   repo: RepoExplorer,
   commits: CommitHistory,
   activity: ActivityView,

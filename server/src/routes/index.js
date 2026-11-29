@@ -18,6 +18,7 @@ import blockersRouter from './blockers.js';
 import sprintsRouter from './sprints.js';
 import notificationsRouter from './notifications.js';
 import extensionRouter from './extension.js';
+import repositoriesRouter from './repositories.js';
 
 const router = Router();
 
@@ -25,6 +26,7 @@ router.use('/auth', authRouter);
 
 router.use(requireAuth);
 router.use('/projects', projectsRouter);
+router.use('/repositories', repositoriesRouter);
 router.use('/tasks', tasksRouter);
 router.use('/commits', commitsRouter);
 router.use('/branches', branchesRouter);

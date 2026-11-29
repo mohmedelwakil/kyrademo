@@ -90,6 +90,24 @@ enum ExtensionStatus {
   DISCONNECTED
 }
 
+enum RepoVisibility {
+  PUBLIC
+  PRIVATE
+}
+
+enum PullRequestStatus {
+  OPEN
+  MERGED
+  CLOSED
+}
+
+enum SyncActionType {
+  PUSH
+  PULL
+  SYNC
+  CLONE
+}
+
 model User {
   id           String  @id @default(uuid())
   name         String
@@ -107,19 +125,22 @@ model User {
   availability    Int         @default(100) // percent of capacity available for sprint planning
   skills          UserSkill[]
 
-  tasks              Task[]
-  commits            Commit[]
-  comments           TaskComment[]
-  messages           ChatMessage[]
-  memberships        ProjectMember[]
-  createdProjects    Project[]       @relation("ProjectCreator")
-  createdBranches    Branch[]        @relation("BranchCreator")
-  fileLinks          TaskFileLink[]
-  reportedBlockers   Blocker[]       @relation("BlockerReporter")
-  resolvedBlockers   Blocker[]       @relation("BlockerResolver")
-  notifications      Notification[]  @relation("NotificationRecipient")
-  actedNotifications Notification[]  @relation("NotificationActor")
-  extensionProjects  Project[]       @relation("ExtensionSession")
+  tasks                Task[]
+  commits              Commit[]
+  comments             TaskComment[]
+  messages             ChatMessage[]
+  memberships          ProjectMember[]
+  createdProjects      Project[]         @relation("ProjectCreator")
+  createdBranches      Branch[]          @relation("BranchCreator")
+  fileLinks            TaskFileLink[]
+  reportedBlockers     Blocker[]         @relation("BlockerReporter")
+  resolvedBlockers     Blocker[]         @relation("BlockerResolver")
+  notifications        Notification[]    @relation("NotificationRecipient")
+  actedNotifications   Notification[]    @relation("NotificationActor")
+  extensionProjects    Project[]         @relation("ExtensionSession")
+  authoredPullRequests PullRequest[]     @relation("PRAuthor")
+  mergedPullRequests   PullRequest[]     @relation("PRMerger")
+  syncActivities       SyncActivityLog[]
 
   createdAt DateTime @default(now())
 }
@@ -140,12 +161,13 @@ model UserSkill {
 }
 
 model Project {
-  id          String    @id @default(uuid())
-  key         String    @unique
+  id          String         @id @default(uuid())
+  key         String         @unique
   title       String
   description String
   repoName    String
-  category    String    @default("Capstone Project")
+  category    String         @default("Capstone Project")
+  visibility  RepoVisibility @default(PUBLIC)
   startDate   DateTime?
   endDate     DateTime?
 
@@ -173,6 +195,8 @@ model Project {
   fileLinks     TaskFileLink[]
   blockers      Blocker[]
   notifications Notification[]
+  pullRequests  PullRequest[]
+  syncLogs      SyncActivityLog[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -497,4 +521,54 @@ model ProjectMember {
   @@unique([projectId, userId])
   @@index([userId, status])
   @@index([projectId, status])
+}
+
+/// GitHub-style Pull Request comparing a feature branch against a target branch.
+model PullRequest {
+  id           String            @id @default(uuid())
+  projectId    String
+  project      Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  number       Int
+  title        String
+  description  String?
+  status       PullRequestStatus @default(OPEN)
+  sourceBranch String
+  targetBranch String            @default("main")
+
+  authorId String
+  author   User   @relation("PRAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+
+  mergedById      String?
+  mergedBy        User?     @relation("PRMerger", fields: [mergedById], references: [id], onDelete: SetNull)
+  mergeCommitHash String?
+  mergedAt        DateTime?
+  closedAt        DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([projectId, number])
+  @@index([projectId, status])
+  @@index([authorId])
+}
+
+/// Audit log of repository Push, Pull, Sync and Clone events from Web or VS Code.
+model SyncActivityLog {
+  id            String         @id @default(uuid())
+  projectId     String
+  project       Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  userId        String?
+  user          User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action        SyncActionType @default(PUSH)
+  /// "VS_CODE" | "WEB" | "CLI"
+  source        String         @default("WEB")
+  branch        String         @default("main")
+  commitHash    String?
+  commitMessage String?
+  filesChanged  Int            @default(0)
+  details       String?
+  createdAt     DateTime       @default(now())
+
+  @@index([projectId, createdAt])
+  @@index([userId])
 }

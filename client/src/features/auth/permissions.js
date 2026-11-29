@@ -15,17 +15,26 @@ export const ROLE_LABELS = Object.freeze({
   VIEWER: 'Viewer'
 });
 
+export const REPO_ROLE_LABELS = Object.freeze({
+  OWNER: 'Owner',
+  ADMIN: 'Maintainer',
+  DEVELOPER: 'Contributor',
+  VIEWER: 'Viewer'
+});
+
 /** Roles an actor may assign from the role dropdown. */
 export function assignableRoles(actorRole) {
   return actorRole === 'OWNER' ? ['OWNER', 'ADMIN', 'DEVELOPER', 'VIEWER'] : ['ADMIN', 'DEVELOPER', 'VIEWER'];
 }
 
-/** Mirrors server lib/roles.js normalizeRole for legacy labels ("Lead", "QA"). */
+/** Mirrors server lib/roles.js normalizeRole for legacy labels ("Lead", "QA", "Maintainer", "Contributor"). */
 export function normalizeRole(raw) {
   const r = String(raw || '').trim().toLowerCase();
-  if (r === 'owner' || r === 'project owner') return 'OWNER';
-  if (r === 'admin' || r === 'lead' || r === 'project admin' || r === 'tech lead') return 'ADMIN';
-  if (['viewer', 'qa', 'supervisor', 'reviewer', 'read-only'].includes(r)) return 'VIEWER';
+  if (r === 'owner' || r === 'project owner' || r === 'repo owner') return 'OWNER';
+  if (['admin', 'maintainer', 'admin / maintainer', 'lead', 'project admin', 'tech lead', 'product owner'].includes(r)) {
+    return 'ADMIN';
+  }
+  if (['viewer', 'qa', 'qa engineer', 'supervisor', 'reviewer', 'read-only'].includes(r)) return 'VIEWER';
   return 'DEVELOPER';
 }
 

@@ -14,6 +14,7 @@ test.db-journal
 
 # Agent tooling artifacts (installed into the workspace, not project code)
 .agents/
+.claude/
 graphify-out/
 skills-lock.json
 

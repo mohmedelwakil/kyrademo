@@ -22,6 +22,7 @@ import { notify, projectAdmins } from './notificationService.js';
 import { DEFAULT_BRANCH } from '../lib/domain.js';
 import { checkSyntax } from '../lib/syntaxCheck.js';
 import { advanceTask, canProgress, publishAdvanced } from './taskService.js';
+import { logAndPublishSync } from './syncActivityService.js';
 
 const branchSelect = {
   id: true,
@@ -227,7 +228,7 @@ export async function requestMerge(actor, branchId) {
  * shortcut: a branch forked from another feature branch merges only its own
  * commits' files, not its parent's; merge the parent first when that matters.
  */
-async function planMerge(branch, trunk) {
+export async function planMerge(branch, trunk) {
   const branchFiles = await prisma.commitFile.findMany({
     where: { commit: { branchId: branch.id } },
     orderBy: { commit: { createdAt: 'asc' } },
@@ -359,6 +360,10 @@ export async function merge(actor, branchId, { resolutions = {} } = {}) {
       }
 
       const moved = await moveLinkedTasks(actor, branch.id, 'DONE', tx);
+      await tx.pullRequest.updateMany({
+        where: { projectId: branch.projectId, sourceBranch: branch.name, targetBranch: trunk.name, status: 'OPEN' },
+        data: { status: 'MERGED', mergedById: actor.user.id, mergedAt: createdAt, mergeCommitHash: hash }
+      });
       return { commit, moved };
     },
     { timeout: 20000 }
@@ -366,8 +371,21 @@ export async function merge(actor, branchId, { resolutions = {} } = {}) {
 
   const commit = serializeCommit(result.commit);
   realtime().toProject(branch.projectId, 'commit:created', commit);
+  if (applied.length) {
+    realtime().toProject(branch.projectId, 'repo:imported', { count: applied.length, commitHash: commit.hash });
+  }
   publishAdvanced(branch.projectId, result.moved, { linkedCommit: commit });
   const updatedBranch = await publishBranch(branch.id, 'branch:updated');
+  await logAndPublishSync({
+    projectId: branch.projectId,
+    userId: actor.user.id,
+    action: 'PUSH',
+    source: 'WEB',
+    branch: trunk.name,
+    commitHash: commit.hash,
+    commitMessage: commit.message,
+    filesChanged: applied.length
+  });
 
   return {
     commit,

@@ -10,6 +10,7 @@ import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { config } from '../config/index.js';
 import { asyncHandler, validate } from '../lib/http.js';
+import { zBranchName, DEFAULT_BRANCH } from '../lib/domain.js';
 import { requireProject, requirePermission, fromConnectionCode } from '../middleware/project.js';
 import * as extension from '../services/extensionService.js';
 
@@ -26,6 +27,28 @@ const codeLimiter = rateLimit({
 
 const codeBody = z.object({ connectionCode: z.string().trim().min(8).max(40) }).passthrough();
 const byCode = [codeLimiter, validate(codeBody), requireProject(fromConnectionCode())];
+
+const pullBody = z.object({
+  connectionCode: z.string().trim().min(8).max(40),
+  branch: zBranchName.default(DEFAULT_BRANCH)
+});
+
+const pushBody = z.object({
+  connectionCode: z.string().trim().min(8).max(40),
+  branch: zBranchName.default(DEFAULT_BRANCH),
+  message: z.string().trim().min(1).max(500).optional(),
+  files: z
+    .array(
+      z.object({
+        path: z.string().trim().min(1).max(1024),
+        name: z.string().trim().max(255).optional(),
+        content: z.string().max(2 * 1024 * 1024).default(''),
+        action: z.enum(['CREATED', 'UPDATED', 'MODIFIED']).optional()
+      })
+    )
+    .min(1)
+    .max(250)
+});
 
 router.post(
   '/connect',
@@ -46,6 +69,26 @@ router.post(
   '/disconnect',
   ...byCode,
   asyncHandler(async (req, res) => res.json(await extension.disconnect(req.actor, req.projectId)))
+);
+
+// Pull latest files & README (all repository members, including read-only Viewers).
+router.post(
+  '/pull',
+  codeLimiter,
+  validate(pullBody),
+  requireProject(fromConnectionCode()),
+  requirePermission('repo:pull'),
+  asyncHandler(async (req, res) => res.json(await extension.pull(req.actor, req.projectId, req.body)))
+);
+
+// Push committed file changes from VS Code (Owner, Maintainer, Contributor).
+router.post(
+  '/push',
+  codeLimiter,
+  validate(pushBody),
+  requireProject(fromConnectionCode()),
+  requirePermission('repo:push'),
+  asyncHandler(async (req, res) => res.status(201).json(await extension.push(req.actor, req.projectId, req.body)))
 );
 
 export default router;

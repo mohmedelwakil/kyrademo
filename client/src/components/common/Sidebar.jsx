@@ -14,6 +14,7 @@ import {
   Zap,
   Users,
   FolderKanban,
+  FolderGit2,
   Settings,
 } from 'lucide-react';
 import { useWorkspace, useBoard, useProjectUI, useProjectActions } from '../../context/ProjectContext';
@@ -35,8 +36,9 @@ const NAV_GROUPS = [
   {
     label: 'Code',
     items: [
-      { id: 'repo',    label: 'Repository',       icon: Code2 },
-      { id: 'commits', label: 'The Control Tree', icon: GitBranch },
+      { id: 'repositories', label: 'Repositories',     icon: FolderGit2 },
+      { id: 'repo',         label: 'Repository',       icon: Code2 },
+      { id: 'commits',      label: 'The Control Tree', icon: GitBranch },
     ],
   },
   {
@@ -57,25 +59,29 @@ const NAV_GROUPS = [
 ];
 
 export default function Sidebar({ isMobileOpen, onCloseMobile }) {
-  const { activeProject, projects, projectMembers } = useWorkspace();
+  const { activeProject, projects, projectMembers, repositories } = useWorkspace();
   const { tasks, commits, sprints } = useBoard();
   // Progress of the active sprint when there is one, else of the whole project.
   const activeSprint = sprints.find((s) => s.status === 'ACTIVE');
   const scoped = activeSprint ? tasks.filter((t) => t.sprintId === activeSprint.id) : tasks;
   const { activeTab } = useProjectUI();
-  const { setActiveTab, setIsAiGeneratorOpen } = useProjectActions();
+  const { setActiveTab, setSelectedRepositoryId, setIsAiGeneratorOpen } = useProjectActions();
 
   const doneCount       = scoped.filter((t) => t.status === 'DONE').length;
   const progressPercent = scoped.length > 0 ? Math.round((doneCount / scoped.length) * 100) : 0;
 
   const badges = {
-    projects: projects?.length,
-    kanban:   tasks.length,
-    commits:  commits.length,
-    members:  projectMembers?.length,
+    projects:     projects?.length,
+    repositories: repositories?.length,
+    kanban:       tasks.length,
+    commits:      commits.length,
+    members:      projectMembers?.length,
   };
 
   const handleSelect = (tabId) => {
+    if (tabId === 'repositories') {
+      setSelectedRepositoryId(null);
+    }
     setActiveTab(tabId);
     onCloseMobile?.();
   };

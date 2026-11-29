@@ -37,3 +37,8 @@ export function sanitizeRepoPath(input) {
 export function basename(posixPath) {
   return posixPath.split('/').pop();
 }
+
+export function dirname(posixPath) {
+  const idx = posixPath.lastIndexOf('/');
+  return idx === -1 ? '' : posixPath.slice(0, idx);
+}

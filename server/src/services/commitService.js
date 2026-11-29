@@ -24,6 +24,7 @@ import { serializeCommit, serializeCommits, serializeBranch } from '../lib/seria
 import { resolveBranch, commitParent } from './branchService.js';
 import { realtime } from '../realtime/bus.js';
 import { canProgress, advanceTask, publishAdvanced } from './taskService.js';
+import { logAndPublishSync } from './syncActivityService.js';
 
 const TASK_KEY_IN_MESSAGE = /#([A-Za-z0-9]+-\d+)/;
 
@@ -67,7 +68,7 @@ function normalizeFiles(files) {
     });
 }
 
-export async function create(actor, projectId, input) {
+export async function create(actor, projectId, input, { source, allowContributorTrunk = false } = {}) {
   const { message, branch: branchName, files, autoResolveTask } = input;
 
   const task = await resolveLinkedTask(projectId, input.taskId, message);
@@ -78,7 +79,7 @@ export async function create(actor, projectId, input) {
   const result = await prisma.$transaction(
     async (tx) => {
       const { branch, created: branchCreated } = await resolveBranch(tx, projectId, branchName, actor.user.id);
-      if (branch.isProtected && !can(actor.membership.role, 'branch:merge-main')) {
+      if (branch.isProtected && !allowContributorTrunk && !can(actor.membership.role, 'branch:merge-main')) {
         throw forbidden(
           `Only a Project Owner or Admin can commit to '${branch.name}'. Commit to a feature branch and request a merge.`
         );
@@ -196,7 +197,21 @@ export async function create(actor, projectId, input) {
   if (result.branchCreated) {
     realtime().toProject(projectId, 'branch:created', serializeBranch(result.branch));
   }
+  if (result.branch.isProtected && normalized.length) {
+    realtime().toProject(projectId, 'repo:imported', { count: normalized.length, commitHash: commit.hash });
+  }
   if (result.updatedTask) publishAdvanced(projectId, [result.updatedTask], { linkedCommit: commit });
+
+  await logAndPublishSync({
+    projectId,
+    userId: actor.user.id,
+    action: 'PUSH',
+    source,
+    branch: result.branch.name,
+    commitHash: commit.hash,
+    commitMessage: message,
+    filesChanged: commit.filesChanged || normalized.length || 1
+  });
 
   return {
     commit,

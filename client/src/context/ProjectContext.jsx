@@ -72,18 +72,40 @@ export function ProjectProvider({ children }) {
   // extensionStatus, lastSyncedAt, connectedUser }). Kept apart from
   // activeProject so a status change does not reset forms that watch it.
   const [extensionByProject, setExtensionByProject] = useState({});
+  const [repositories, setRepositories] = useState([]);
+  const [loadingRepositories, setLoadingRepositories] = useState(false);
+  const [selectedRepositoryId, setSelectedRepositoryId] = useState(null);
 
   const projectId = activeProject?.id ?? null;
 
-  // Fetch initial users and projects
+  const refreshRepositories = useCallback(async () => {
+    try {
+      setLoadingRepositories(true);
+      const reposData = await api.getRepositories();
+      setRepositories(reposData);
+      return reposData;
+    } catch (err) {
+      console.error('Failed to load repositories:', err);
+      return [];
+    } finally {
+      setLoadingRepositories(false);
+    }
+  }, []);
+
+  // Fetch initial users, projects and accessible repositories
   const loadInitialData = useCallback(async () => {
     try {
       setLoadingProjects(true);
-      const [usersData, projectsData] = await Promise.all([api.getUsers(), api.getProjects()]);
+      const [usersData, projectsData, reposData] = await Promise.all([
+        api.getUsers(),
+        api.getProjects(),
+        api.getRepositories().catch(() => [])
+      ]);
       setUsers(usersData);
       setProjects(projectsData);
+      setRepositories(reposData);
       if (projectsData.length > 0) {
-        setActiveProject(projectsData[0]);
+        setActiveProject((prev) => prev && projectsData.some((p) => p.id === prev.id) ? prev : projectsData[0]);
       }
     } catch (err) {
       console.error('Failed to load initial data:', err);
@@ -353,12 +375,41 @@ export function ProjectProvider({ children }) {
       noteEvent(meta);
       if (state?.projectId) setExtensionByProject((prev) => ({ ...prev, [state.projectId]: state }));
     };
+    const handleRepoFileSaved = (file, meta) => {
+      noteEvent(meta);
+      if (!file?.path) return;
+      setRepoFiles((prev) => {
+        const exists = prev.some((f) => f.path === file.path);
+        const next = exists ? prev.map((f) => (f.path === file.path ? { ...f, ...file } : f)) : [...prev, file];
+        return next.sort((a, b) => a.path.localeCompare(b.path));
+      });
+    };
+    const handleRepoFileDeleted = ({ path }, meta) => {
+      noteEvent(meta);
+      if (!path) return;
+      setRepoFiles((prev) => prev.filter((f) => f.path !== path));
+    };
+    const handleRepoImported = (_payload, meta) => {
+      noteEvent(meta);
+      if (projectId) {
+        api.getRepoFiles(projectId).then(setRepoFiles).catch(() => {});
+      }
+    };
+    const handleStreamMetaOnly = (_payload, meta) => {
+      noteEvent(meta);
+    };
     const realtimeExtras = {
       'project:extension_status': handleExtensionStatus,
       'sprint:upserted': handleSprint,
       'sprint:deleted': handleSprintDeleted,
       'tasks:sprint_moved': handleSprintMoved,
-      'blocker:upserted': handleBlocker
+      'blocker:upserted': handleBlocker,
+      'repo:file_saved': handleRepoFileSaved,
+      'repo:file_deleted': handleRepoFileDeleted,
+      'repo:imported': handleRepoImported,
+      'repo:sync_activity': handleStreamMetaOnly,
+      'pr:created': handleStreamMetaOnly,
+      'pr:updated': handleStreamMetaOnly
     };
     for (const [event, fn] of Object.entries(realtimeExtras)) socket.on(event, fn);
 
@@ -590,6 +641,29 @@ export function ProjectProvider({ children }) {
     if (state?.projectId) setExtensionByProject((prev) => ({ ...prev, [state.projectId]: state }));
   }, []);
 
+  // User-scoped repository invitation & access events (arrive even outside a project room)
+  useEffect(() => {
+    const onRepoInvited = () => {
+      refreshRepositories();
+    };
+    const onRepoRoleChanged = ({ repositoryId }) => {
+      refreshRepositories();
+      if (repositoryId === projectId) refreshPermissions();
+    };
+    const onRepoRemoved = ({ repositoryId }) => {
+      setRepositories((prev) => prev.filter((r) => r.id !== repositoryId));
+      setSelectedRepositoryId((prev) => (prev === repositoryId ? null : prev));
+    };
+    socket.on('repository:invited', onRepoInvited);
+    socket.on('repository:role_changed', onRepoRoleChanged);
+    socket.on('repository:removed', onRepoRemoved);
+    return () => {
+      socket.off('repository:invited', onRepoInvited);
+      socket.off('repository:role_changed', onRepoRoleChanged);
+      socket.off('repository:removed', onRepoRemoved);
+    };
+  }, [projectId, refreshPermissions, refreshRepositories]);
+
   // ── Context values (memoised so unchanged slices keep their identity) ─────
   const workspace = useMemo(
     () => ({
@@ -602,9 +676,11 @@ export function ProjectProvider({ children }) {
       projectMembers,
       loadingMembers,
       connectedWorkspace,
-      extensionByProject
+      extensionByProject,
+      repositories,
+      loadingRepositories
     }),
-    [projects, activeProject, loadingProjects, users, activeUser, projectPermissions, projectMembers, loadingMembers, connectedWorkspace, extensionByProject]
+    [projects, activeProject, loadingProjects, users, activeUser, projectPermissions, projectMembers, loadingMembers, connectedWorkspace, extensionByProject, repositories, loadingRepositories]
   );
 
   // Board filters live here rather than in the UI slice: the board is their only
@@ -624,9 +700,10 @@ export function ProjectProvider({ children }) {
       isCommitModalOpen,
       commitInitialTask,
       isMembersModalOpen,
-      isNewProjectModalOpen
+      isNewProjectModalOpen,
+      selectedRepositoryId
     }),
-    [activeTab, selectedTask, isCreateTaskModalOpen, isAiGeneratorOpen, isAiCopilotOpen, isCommitModalOpen, commitInitialTask, isMembersModalOpen, isNewProjectModalOpen]
+    [activeTab, selectedTask, isCreateTaskModalOpen, isAiGeneratorOpen, isAiCopilotOpen, isCommitModalOpen, commitInitialTask, isMembersModalOpen, isNewProjectModalOpen, selectedRepositoryId]
   );
 
   const actions = useMemo(
@@ -639,6 +716,8 @@ export function ProjectProvider({ children }) {
       setProjectMembers,
       setSprints,
       setBlockers,
+      setRepositories,
+      setSelectedRepositoryId,
       setActiveTab,
       setFilters,
       setSelectedTask,
@@ -652,6 +731,7 @@ export function ProjectProvider({ children }) {
       refreshPermissions,
       refreshMembers,
       refreshProjectData,
+      refreshRepositories,
       loadInitialData,
       connectLocalWorkspaceFiles,
       connectTaskToFile,
@@ -666,6 +746,7 @@ export function ProjectProvider({ children }) {
       refreshPermissions,
       refreshMembers,
       refreshProjectData,
+      refreshRepositories,
       loadInitialData,
       connectLocalWorkspaceFiles,
       connectTaskToFile,

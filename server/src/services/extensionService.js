@@ -20,6 +20,8 @@ import { can } from '../lib/roles.js';
 import { conflict, forbidden, notFound } from '../lib/http.js';
 import { withUniqueCode } from '../lib/connectionCode.js';
 import { realtime } from '../realtime/bus.js';
+import * as repositoryService from './repositoryService.js';
+import { logAndPublishSync } from './syncActivityService.js';
 
 export const EXTENSION_STATUS = Object.freeze({ CONNECTED: 'CONNECTED', DISCONNECTED: 'DISCONNECTED' });
 
@@ -75,6 +77,15 @@ export async function connect(actor, projectId) {
   ]);
 
   const state = broadcast(toState(updated));
+  await logAndPublishSync({
+    projectId,
+    userId: actor.user.id,
+    action: 'SYNC',
+    source: 'VS_CODE',
+    branch: 'main',
+    commitMessage: 'Connected VS Code extension workspace',
+    filesChanged: 0
+  });
   return {
     project: {
       id: updated.id,
@@ -138,4 +149,24 @@ export async function regenerateCode(projectId) {
     })
   );
   return broadcast(toState(updated));
+}
+
+/** Pull latest files + README from the repository into VS Code. */
+export async function pull(actor, projectId, { branch } = {}) {
+  const result = await repositoryService.pull(actor, projectId, { branch }, { source: 'VS_CODE' });
+  const state = await loadState(projectId);
+  broadcast(toState(state));
+  return { ...result, extension: toState(state) };
+}
+
+/** Push committed file changes from VS Code into the repository, updating README and activity log. */
+export async function push(actor, projectId, { branch, message, files } = {}) {
+  const result = await repositoryService.push(actor, projectId, { branch, message, files }, { source: 'VS_CODE' });
+  const updated = await prisma.project.update({
+    where: { id: projectId },
+    data: { lastSyncedAt: new Date(), extensionStatus: EXTENSION_STATUS.CONNECTED, connectedUserId: actor.user.id },
+    select: stateSelect
+  });
+  const state = broadcast(toState(updated));
+  return { ...result, extension: state };
 }
